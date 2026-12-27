@@ -2344,7 +2344,7 @@ function hGo(){if(SBT.v)sbEnd();if(CV.mode)return toast('Not during a match');if
 GH.push({n:'!',on:()=>HL.mode>0,go:hGo});
 const hGround=p=>{const h=march(zw.set(p.x,14,p.z),DN,18);return h?h.p.y:0};
 function hThink(dt){const all=crowdH();if(HL.mode===1){const run=all.filter(q=>!q.in&&!q.busy);if(!run.length){if(all.some(q=>q.in)){HL.lim=all.some(q=>q.vr)?5.2:6.5;hMode(2)}else if(!all.length||HL.mt>90)hMode(0);return}const sp=Math.min(15,2.6+HL.mt*.24);HL.reds.forEach((q,i)=>{let t=run[i%run.length];if(run.length<HL.reds.length)for(const c of run)if(c.p.distanceTo(q.p)<t.p.distanceTo(q.p))t=c;const dx=t.p.x-q.p.x,dz=t.p.z-q.p.z,d=Math.hypot(dx,dz);q.yaw+=wrap(Math.atan2(dx,dz)-q.yaw)*near01(dt,7);const m=Math.min(d,sp*dt);q.p.x+=dx/(d||1)*m;q.p.z+=dz/(d||1)*m;HL.reds.forEach((o,j)=>{if(j!==i){const e=Math.hypot(q.p.x-o.p.x,q.p.z-o.p.z);if(e<1.3&&e>.01){q.p.x+=(q.p.x-o.p.x)/e*dt*2;q.p.z+=(q.p.z-o.p.z)/e*dt*2}}});if(!HL.dg||i===0)HL.dg=0;const gy=hGround(q.p)+.94,ty=d<5&&t.p.y>gy?t.p.y:gy;q.p.y+=clamp(ty-q.p.y,-12*dt,Math.max(5,sp)*dt)})}
- else{HL.lone=all.some(q=>q.in)||HL.in?0:HL.lone+dt;if(HL.lone>1.5){HL.lone=0;hMode(0);return}if(HL.mode===2&&HL.mt>5)hMode(3);else if(HL.mode===3&&HL.mt>8)hMode(4);else if(HL.mode===4){if(HL.stun<=0)HL.gs=Math.min(396,HL.gs+(HL.lim>6?16.9:14)*dt)}}}
+ else{HL.lone=all.some(q=>q.in)||HL.in?0:HL.lone+dt;if(HL.lone>1.5){HL.lone=0;hMode(0);return}if(HL.mode===2&&HL.mt>5)hMode(3);else if(HL.mode===3&&HL.mt>8)hMode(4);else if(HL.mode===4){if(HL.stun<=0)HL.gs=Math.min(391,HL.gs+(HL.lim>6?16.9:14)*dt)}}}
 // if the player who runs a ghost goes quiet, the next one in line takes over
 const STALE={};function stale(o,active,dt){const q=STALE[o.f]=STALE[o.f]||{s:'',t:0};if(!NET.room||o.own===ME||!active||!o.own){q.t=0;return}if(o.s!==q.s){q.s=o.s;q.t=0;return}q.t+=dt;const id=NET.me||'~';if(q.t>4&&![...NET.peers.keys()].some(k=>k!==o.own&&k<id)){q.t=0;claim(o)}}
 // ---- going in and out
@@ -2373,11 +2373,11 @@ const hE4=new THREE.Matrix4(),hSc=V();function hCrates(dt){let ch=HL.cd8;HL.cd8=
 const HFD=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:{c:{value:1},a:{value:0}},transparent:true,depthTest:false,depthWrite:false,vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'uniform float c,a;void main(){gl_FragColor=vec4(vec3(c),a);}'}));HFD.frustumCulled=false;HFD.renderOrder=40;HFD.visible=false;scene.add(HFD);
 const HS8=new THREE.Group();HS8.visible=false;scene.add(HS8);{const f=new THREE.MeshBasicMaterial({map:HL.stopT,fog:false,depthTest:false}),b=new THREE.MeshBasicMaterial({color:'#6f7478',fog:false,depthTest:false}),p=part(HS8,new THREE.CylinderGeometry(.03,.03,1.6,10),b,0,-1,-.03,1),o=part(HS8,new THREE.CircleGeometry(1,8,Math.PI/8),f,0,0,0,.42);p.renderOrder=34;o.renderOrder=35;p.castShadow=o.castShadow=false}
 function hStep(dt){const H=HL;hxStep(dt);stale(NY,H.mode>0,dt);stale(ZO,GZ.mode>0,dt);H.stun-=dt;const mine=NY.own===ME||!NET.room;
- if(H.mode){H.mt+=dt;if(mine)hThink(dt);else if(H.mode===4){const t=H.ngs||H.gs;if(H.stun<=0)H.gs+=(H.lim>6?16.9:14)*dt;H.gs+=(t-H.gs)*near01(dt,3)}}
+ if(H.mode){H.mt+=dt;if(mine)hThink(dt);else if(H.mode===4){const v9=H.stun<=0?(H.lim>6?16.9:14)*dt:0;H.ngs=Math.min(391,(H.ngs||H.gs)+v9);H.gs=Math.min(391,H.gs+v9);H.gs+=(H.ngs-H.gs)*near01(dt,3)}}
  for(const q of H.reds){if(!mine){q.p.lerp(q.np,near01(dt,14));q.yaw+=wrap(q.ny-q.yaw)*near01(dt,9)}const A=q.A,sp=Math.min(15,2.6+H.mt*.24);q.ph+=dt*(4+sp*.75);A.np.copy(q.p);A.np.y+=Math.abs(Math.sin(q.ph))*.16;A.nyaw=A.ncy=q.yaw;A.nlean=.35;BF.set(Math.sin(q.yaw),0,Math.cos(q.yaw));BR.crossVectors(BF,UP);for(const k of['L','R']){const s=k==='L'?-1:1,f=q.ph+(s>0?Math.PI:0);A.a[k].np.copy(q.p).addScaledVector(BR,s*.55).addScaledVector(BF,.35+Math.cos(f)*.5);A.a[k].np.y+=-.88+Math.max(0,-Math.sin(f))*.4;zZ.copy(BF);zY.copy(UP);zX.crossVectors(zY,zZ);A.a[k].nq.setFromRotationMatrix(zMx.makeBasis(zX,zY,zZ))}poseAvatar(A,dt);
   if(H.mode===1&&!H.in&&playing&&!DOL.on&&!FRZ.on&&q.p.distanceTo(P.p)<1.05+.3*BG)hIn()}if(H.mode===1&&H.mt>70&&!H.in&&playing&&!DOL.on)hIn();
  if(H.in){if(!H.mode&&H.sc<=0)hOut(1);else hInside(dt)}
- if(H.fade>0&&!(H.sc>0))H.fade=Math.max(0,H.fade-dt/(H.fc?1.6:.7));let a=sm(0,1,H.fade),c=H.fc;if(H.in&&H.sc<=0){const w=sm(374,398,H.ps);if(w>a){a=w;c=1}}if(H.sc>0){a=sm(1.15,1.45,1.5-H.sc);c=0}HFD.visible=a>.004;HFD.material.uniforms.a.value=a;HFD.material.uniforms.c.value=c}
+ if(H.fade>0&&!(H.sc>0))H.fade=Math.max(0,H.fade-dt/(H.fc?1.6:.7));let a=sm(0,1,H.fade),c=H.fc;if(H.in&&H.sc<=0){const w=sm(386,398,H.ps);if(w>a){a=w;c=1}}if(H.sc>0){a=sm(1.15,1.45,1.5-H.sc);c=0}HFD.visible=a>.004;HFD.material.uniforms.a.value=a;HFD.material.uniforms.c.value=c}
 // ---------- the "!" chase: a sugary little tune of our own, everything red, and a fish's eye view
 const FSH={k:0,b:null,s:null,g:null,busy:false,rt:null},HXB=60/156;
 // an original doo-wop ditty, written here note by note: bells, a "ba ba" choir, finger snaps and a cheek pop
@@ -2418,7 +2418,7 @@ function hxDraw(){const k=sm(0,1,FSH.k);if(k<.001){if(FSH.rt){FSH.rt.dispose();F
  R.setRenderTarget(FSH.rt);R.clear();R.render(scene,camera);R.setRenderTarget(null);const u=hxM.uniforms;u.t.value=FSH.rt.texture;u.k.value=calm?k*.4:k;u.a.value=camera.aspect;u.T.value=Math.tan(camera.fov*Math.PI/360);const s0=R.shadowMap.needsUpdate;R.render(hxS,hxC);R.shadowMap.needsUpdate=s0}
 function hInside(dt){const H=HL;H.ps=hs2(P.p);let ch=false;for(const k of['grav','push','arm','run'])if(tune[k]!==HDEF[k]){tune[k]=HDEF[k];ch=true}if(ch){syncTune();menu.dirty=true}
  // slow pulses, never more than 1.4 a second
- const on=H.mode>=3,f=calm?.65:on?.5+.5*Math.sin(time*8.6):.35;H.beaM.color.setRGB(.25+.75*f,.03+.05*f,.02);const l=calm?.8:on?.35+.65*(1-f):.8;H.lampM.color.setRGB(l,l*.94,l*.78);H.hem.intensity=on?.42+.2*(1-f):.55;const L=nook.l;hp(clamp(H.ps+3,1,196),0,4.6,L.position);L.distance=26;L.decay=1;if(on){L.color.setRGB(1,.12+.3*(1-f),.06+.2*(1-f));L.intensity=.35+1.1*f}else{L.color.setRGB(1,.86,.62);L.intensity=.8}
+ const on=H.mode>=3,f=calm?.65:on?.5+.5*Math.sin(time*8.6):.35;H.beaM.color.setRGB(.25+.75*f,.03+.05*f,.02);const l=calm?.8:on?.35+.65*(1-f):.8;H.lampM.color.setRGB(l,l*.94,l*.78);H.hem.intensity=on?.42+.2*(1-f):.55;const L=nook.l;hp(clamp(H.ps+3,1,396),0,4.6,L.position);L.distance=26;L.decay=1;if(on){L.color.setRGB(1,.12+.3*(1-f),.06+.2*(1-f));L.intensity=.35+1.1*f}else{L.color.setRGB(1,.86,.62);L.intensity=.8}
  H.exM.emissiveIntensity=calm?.7:.45+.4*f;
  H.gy+=((on?5.7:0)-H.gy)*(on?1-Math.exp(-2.2*dt):1);H.gate.p.y=HY+3+H.gy;H.gm.position.copy(H.gate.p);
  if(H.mode===2){const n=Math.ceil(5-H.mt);if(n!==H.n&&n>0){H.n=n;sfx('click',.7,.7)}}
@@ -2427,9 +2427,9 @@ function hInside(dt){const H=HL;H.ps=hs2(P.p);let ch=false;for(const k of['grav'
  bossPose(dt);hChairs(dt);hCrates(dt);
  // keep the camera out of his chest
  if(!VR.on&&!fp){const m=hC.copy(camera.position),lo=H.gs+3.6,s=hs2(m);if(s<lo&&H.mode===4){const u=clamp((lo-s)/Math.max(.2,H.ps-s),0,.93);camera.position.lerp(hD.copy(P.p).setY(P.p.y+.95),u);const n=u>.7;torso.visible=!n;mk.visible=!n}}
+ if(H.ps>=397.4){hOut(1);sfx('whoosh',.6,.6);sfx('hifive',.9,1);toast('You made it out!');return}
  if(H.sc>0){H.sc-=dt;const u=1.5-H.sc,B=VR.on?BG:1;if(VR.on){toW(_h,zEye);zd.set(0,0,-1).applyQuaternion(_hq).applyQuaternion(VR.q)}else{camera.updateMatrixWorld();camera.getWorldPosition(zEye);camera.getWorldDirection(zd)}const d=u<.16?THREE.MathUtils.lerp(4,.62,(u/.16)**2):.62+.05*Math.sin(u*40)*Math.exp(-u*5)-.1*sm(.3,1.4,u);HS8.visible=true;HS8.position.copy(zEye).addScaledVector(zd,d*B);HS8.scale.setScalar(B);HS8.lookAt(zEye);HS8.rotateZ(.35*Math.exp(-u*4)*Math.sin(u*30)-.06);P.v.multiplyScalar(.9);if(u>.15&&!H.hit){H.hit=true;sfx('metal',1.2,.6);sfx('boom',1.2,.8);sfx('roar',1.1,.6);for(const k in VR.h)buzz(k,1,250)}if(H.sc<=0){hOut(0);toast('STOP')}return}
  if(H.mode===4&&H.ps<H.gs+2.7){H.sc=1.5;H.hit=false;return}
- if(H.ps>=398){hOut(1);sfx('whoosh',.6,.6);toast('You made it out');return}
  if(!VR.on&&H.shake>.002){camera.position.x+=(Math.random()-.5)*H.shake;camera.position.y+=(Math.random()-.5)*H.shake;H.shake*=Math.exp(-9*dt)}}
 // ---------- food. Every piece is one item with one owner, sent as a short string
 const FD=new Map(),FH={};for(const k of['L','R'])FH[k]={k,it:null,part:null,p:V(),op:V(),v:V(),q:new THREE.Quaternion(),rp:V(),rq:new THREE.Quaternion(),gp:false,tr:false,cool:0,t:0};
