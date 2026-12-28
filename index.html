@@ -36,7 +36,7 @@ dt{background:#fff;color:#10233b;font-weight:800;border-radius:7px;padding:2px 9
 #ex{display:grid;gap:8px;margin-top:8px}#ex button{background:#2f5f8f;border-radius:9px;min-height:44px;font-weight:800}#ex button.on{background:#c23b2a}
 #term{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;background:#0b120ef5;border:4px solid #3cff8a;border-radius:16px;padding:20px 24px;font:700 18px/1.3 ui-monospace,Consolas,monospace;color:#3cff8a;width:min(360px,calc(100vw - 32px))}
 #term input{width:100%;margin:12px 0;padding:12px;background:#000;border:2px solid #3cff8a;border-radius:8px;color:#3cff8a;font:inherit;text-transform:uppercase}#term div{display:flex;gap:10px}#term button{flex:1;min-height:44px;background:#14532d;border-radius:8px;color:#fff;font-weight:800}#tm{min-height:1.4em;margin-top:10px}
-#toast{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:4;background:#10233bdd;padding:9px 18px;border-radius:12px;font-weight:800;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center;max-width:88vw}
+
 #touch button{position:fixed;z-index:3;width:78px;height:78px;border-radius:50%;background:#10233b99;border:3px solid #fff9;font-weight:800;touch-action:none}
 #tl{right:112px;bottom:34px}#tr{right:22px;bottom:78px}#tj{right:114px;bottom:122px}#td{right:22px;bottom:172px}
 #stick{position:fixed;z-index:3;left:26px;bottom:34px;width:124px;height:124px;border-radius:50%;background:#10233b66;border:3px solid #fff7;touch-action:none}
@@ -50,7 +50,7 @@ dt{background:#fff;color:#10233b;font-weight:800;border-radius:7px;padding:2px 9
 <button id="tb">Tune</button>
 <div id="tune" hidden><div id="sl"></div><label>Fur</label><div id="fur"></div><button id="rs">Reset to normal</button><div id="ex"></div></div>
 <form id="term" hidden><p>Type a code</p><input id="tc" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code"><div><button>Enter</button><button type="button" id="tx">Close</button></div><p id="tm" role="status"></p></form>
-<div id="toast" role="status"></div>
+
 <div id="touch" hidden><div id="stick"><div id="nub"></div></div><button id="tl">Left</button><button id="tr">Right</button><button id="tj">Jump</button><button id="td" hidden>Drop</button></div>
 <div id="menu"><div>
 <h1>Monke sandbox</h1>
@@ -85,7 +85,7 @@ const $=i=>document.getElementById(i);
 const isTouch=matchMedia('(pointer:coarse)').matches, calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let BG=1, monster=false, playing=false, started=false, muted=false, fp=false, toastT=0;
 const keys={}, inp={L:false,R:false,jump:false,sx:0,sy:0}, cam={yaw:0,pitch:-.12,dist:5};
-function toast(t){if(typeof VR!=='undefined'&&VR.on)return vrSay(t);$('toast').textContent=t;$('toast').style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,1500+t.split(' ').length/138*6e4)}
+function toast(){} // no message box any more, Isaiah wanted it gone
 addEventListener('error',e=>{$('msg').textContent='Monke fell over: '+e.message});
 const DEF={grav:17.5,push:.95,arm:1.75,run:6.5,pix:100,fur:'#3d3540'}, SL=[['grav','Gravity',2,30,.5],['push','Push power',.4,2.5,.05],['arm','Arm length',1.2,2.6,.05],['run','Run speed',2,14,.5],['pix','Picture sharpness',50,130,5]];
 let tune={...DEF};try{const s=JSON.parse(localStorage.monkeTune||'{}');for(const k in DEF)if(typeof s[k]===typeof DEF[k])tune[k]=s[k];if(s.v!==2)for(const k of['grav','push','arm'])tune[k]=DEF[k]}catch(e){}
@@ -416,7 +416,7 @@ const VR={best:V(),fling:false,on:false,init:false,O:V(),th:0,q:new THREE.Quater
 for(const k of['L','R'])VR.h[k]={l:V(),last:V(),n:V(0,1,0),q:new THREE.Quaternion(),touch:false,grab:false,ok:false,vel:V(),prev:V()};
 const HR=.055,_h=V(),_hq=new THREE.Quaternion(),_a=V(),_b=V(),_c=V(),_mv=V(),_e=new THREE.Quaternion(),FLIP=new THREE.Quaternion().setFromAxisAngle(UP,Math.PI),FZ=V(0,0,1);
 const board=(()=>{const c=document.createElement('canvas');c.width=1024;c.height=256;const t=new THREE.CanvasTexture(c),m=new THREE.Mesh(new THREE.PlaneGeometry(1.3,.325),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:false,fog:false}));m.renderOrder=9;m.visible=false;scene.add(m);return{c,t,m}})();
-function vrSay(t){const g=board.c.getContext('2d'),L=t.split('|');g.clearRect(0,0,1024,256);g.fillStyle='#10233be6';g.fillRect(0,0,1024,256);g.fillStyle='#fff';g.textAlign='center';g.font='800 58px Nunito,sans-serif';L.forEach((x,i)=>g.fillText(x,512,148+(i-(L.length-1)/2)*74));board.t.needsUpdate=true;board.m.visible=true;VR.sayT=2+t.split(' ').length/138*60}
+function vrSay(){}
 const toW=(l,o)=>o.copy(l).multiplyScalar(BG).applyQuaternion(VR.q).add(VR.O);
 // Arm length stretches your real reach out from your head: 1.5 is your own arms, more is longer
 const armK=()=>tune.arm/1.5;
@@ -2237,7 +2237,7 @@ function scParts(){const g=new THREE.Group();scene.add(g);const eyeT=()=>{const 
 const nA=V(),nB=V(),nC=V(),nD=V(),nT=V(),nU=V(),nW=V(),nP=V();
 function nerveSet(F0,n,a,b,back){const p=n.b.attributes.position,{NS,ND2}=F0,L=a.distanceTo(b);nB.copy(a).addScaledVector(back,L*.35);nC.copy(b).addScaledVector(back,-L*.35);const f=t=>{const u=1-t;return nP.set(0,0,0).addScaledVector(a,u*u*u).addScaledVector(nB,3*u*u*t).addScaledVector(nC,3*u*t*t).addScaledVector(b,t*t*t).add(nU.set(Math.sin(t*13+n.sd+SC.t*1.7),Math.sin(t*11+n.sd*2+SC.t*1.3),Math.sin(t*9+n.sd*3)).multiplyScalar(Math.sin(t*Math.PI)*(.003+n.k*.0026+L*.022)))};
  for(let i=0;i<=NS;i++){const t=i/NS,c=nD.copy(f(t)).clone(),h=f(Math.min(1,t+.02)).clone().sub(f(Math.max(0,t-.02))).normalize();nT.set(0,1,0).cross(h).normalize();nW.crossVectors(h,nT);const q=n.r0*(1+.35*Math.sin(t*38+n.sd))*(.8+.5*Math.abs(t*2-1));for(let k=0;k<ND2;k++){const w=k/ND2*6.283,x=Math.cos(w)*q,y=Math.sin(w)*q;p.setXYZ(i*ND2+k,c.x+nT.x*x+nW.x*y,c.y+nT.y*x+nW.y*y,c.z+nT.z*x+nW.z*y)}}p.needsUpdate=true;n.b.computeVertexNormals()}
-function scare(){if(SC.on)return;foodDropAll();for(const k in DH)dDrop(k);if(DOL.on)dollEnd(false);ball.by=null;SC.on=true;SC.t=0;SC.ok=SC.au=false;GZ.gt=0;if(menu.on)menuOpen(false);board.m.visible=false;cloneEnd();if(ac)ac.suspend();scF=scF||scParts();if(cheeseOn()){scF.cz.forEach((m,i)=>m.color.set(['#f5b82e','#d98f1a','#ffe08a','#f2a65a'][i]));GZ.inM.map=null;GZ.inM.color.set('#ffc53d');GZ.inM.needsUpdate=true;GZ.stump.material.color.set('#e8a020')}scF.g.visible=false;{const keep=[GZ.g,GZ.tg0,zBl,scB,scF.g,rig,camera];for(const o of scene.children)if(!keep.includes(o)&&!o.isLight&&o!==sun.target)o.visible=false}$('hud').hidden=$('dot').hidden=$('touch').hidden=$('tb').hidden=true;$('tune').hidden=true;$('toast').style.opacity=0}
+function scare(){if(SC.on)return;foodDropAll();for(const k in DH)dDrop(k);if(DOL.on)dollEnd(false);ball.by=null;SC.on=true;SC.t=0;SC.ok=SC.au=false;GZ.gt=0;if(menu.on)menuOpen(false);board.m.visible=false;cloneEnd();if(ac)ac.suspend();scF=scF||scParts();if(cheeseOn()){scF.cz.forEach((m,i)=>m.color.set(['#f5b82e','#d98f1a','#ffe08a','#f2a65a'][i]));GZ.inM.map=null;GZ.inM.color.set('#ffc53d');GZ.inM.needsUpdate=true;GZ.stump.material.color.set('#e8a020')}scF.g.visible=false;{const keep=[GZ.g,GZ.tg0,zBl,scB,scF.g,rig,camera];for(const o of scene.children)if(!keep.includes(o)&&!o.isLight&&o!==sun.target)o.visible=false}$('hud').hidden=$('dot').hidden=$('touch').hidden=$('tb').hidden=true;$('tune').hidden=true}
 function scStep(dt,fr){const S0=VR.on?BG:1;SC.t+=dt;const t=SC.t;if(fr){const p=fr.getViewerPose(R.xr.getReferenceSpace());if(p){_h.copy(p.transform.position);_hq.copy(p.transform.orientation)}toW(_h,zEye);zd.set(0,0,-1).applyQuaternion(_hq).applyQuaternion(VR.q)}else{camera.getWorldPosition(zEye);if(!SC.ok){camera.rotation.set(0,cam.yaw+Math.PI,0,'YXZ');camera.fov=48;camera.updateProjectionMatrix()}camera.updateMatrixWorld();camera.getWorldDirection(zd)}
  zd.y=0;zd.normalize();const yw=Math.atan2(zd.x,zd.z);if(!SC.ok){SC.ok=true;SC.y=yw}SC.y+=wrap(yw-SC.y)*(1-Math.exp(-1.6*dt));SC.f.set(Math.sin(SC.y),0,Math.cos(SC.y));
  scB.visible=true;scB.position.copy(zEye);scB.scale.setScalar(6*S0);const d=(1.16-.16*sm(0,6,t))*S0,g=GZ.g;g.visible=true;g.scale.setScalar(S0);g.rotation.set(0,SC.y+Math.PI,0);g.position.copy(zEye).addScaledVector(SC.f,d);g.position.y-=2.36*S0;
@@ -2668,7 +2668,7 @@ micSay();$('mic').onclick=micToggle;
 addEventListener('visibilitychange',()=>{if(document.hidden&&!VR.on){for(const k in DH)dDrop(k);ball.by=null;NET.t=0;netTick(1e-3)}});
 // outside claude.ai there is no built-in room, so players connect straight to each other. The first one in relays for the rest;
 // if that player leaves, the others race for the free spot and carry on.
-function directRoom(){const KEYS=['a','x','e','m','w','j',...NO.map(o=>o.f)],code=(location.hash.slice(1).toLowerCase().replace(/[^a-z0-9-]/g,'')||'lobby').slice(0,24),HOST='monke-sandbox-v39-'+code,id=Math.random().toString(36).slice(2,12),mine={},them=new Map(),cons=new Map();const room={why:''};let peer=null,up=null,on=false,hosting=false,turn=0;
+function directRoom(){const KEYS=['a','x','e','m','w','j',...NO.map(o=>o.f)],code=(location.hash.slice(1).toLowerCase().replace(/[^a-z0-9-]/g,'')||'lobby').slice(0,24),HOST='monke-sandbox-v40-'+code,id=Math.random().toString(36).slice(2,12),mine={},them=new Map(),cons=new Map();const room={why:''};let peer=null,up=null,on=false,hosting=false,turn=0;
  const okId=i=>typeof i==='string'&&/^[a-z0-9]{4,12}$/.test(i)&&i!==id,merge=(i,s)=>{if(!okId(i)||!s||typeof s!=='object')return false;let o=them.get(i);if(!o){if(them.size>=15)return false;them.set(i,o={})}for(const k of KEYS)if(k in s){if(s[k]===null)delete o[k];else if(JSON.stringify(s[k]).length<5000)o[k]=s[k]}return true};
  const tell=(c,m)=>{if(c&&c.open)try{c.send(m)}catch(e){}},all=(m,not)=>{for(const c of cons.values())if(c!==not)tell(c,m)},gone=(c)=>{if(!cons.delete(c.peer))return;if(c.pid){them.delete(c.pid);all({t:'x',id:c.pid})}};
  const bits9=s=>{const o=[];let c=null,l=1e9;for(const k in s){const z=(JSON.stringify(s[k])||'').length;if(l+z>9000){o.push(c={});l=0}c[k]=s[k];l+=z}return o.length?o:[{}]},tellS=(c,id,s)=>{for(const q of bits9(s))tell(c,{t:'p',id,s:q})};
