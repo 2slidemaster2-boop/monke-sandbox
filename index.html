@@ -4278,7 +4278,7 @@ class HvClaw{constructor(){const s=this,R9=HVN*3+1,S9=12;s.p=[];s.v=[];for(let i
   // from the first place where something is in the way, the rest of the tube swings on by itself. That is how it wraps
   if(!free&&!tp)for(let i=2;i<=HVN;i++)if(s.ct[i]>0&&hvA.copy(o).addScaledVector(d,sg*i).distanceTo(p[i])>.22*B){ci=i;break}s.ci=ci;if(!free&&!tp&&ci>HVN&&s.sg9>sg*1.001){const f=sg/s.sg9;for(let i=1;i<=HVN;i++)p[i].sub(o).multiplyScalar(f).add(o)}s.sg9=sg;
   for(let q=0;q<Q;q++){for(let i=0;i<=HVN;i++)s.o[i].copy(p[i]);p[0].copy(o);
-   for(let i=1;i<=HVN;i++){const u=i/HVN,w=v[i];if(free){w.y-=9.8*h;w.multiplyScalar(Math.exp(-.8*h))}else if(i<ci){const K=1500*(1-u)**2+230,D=2*Math.sqrt(K)*(.42+.35*(1-u));if(tp){hvA.copy(o).lerp(s.tip,u);hvA.y-=.3*u*(1-u)*B*clamp(1.4-s.st*2,0,1)}else{hvA.copy(o).addScaledVector(d,sg*i);hvA.y-=.12*u*u*B}hvA.sub(p[i]).multiplyScalar(K);const l=hvA.length();if(l>320*B)hvA.multiplyScalar(320*B/l);w.addScaledVector(hvA,h).multiplyScalar(Math.exp(-D*h))}else{w.y-=3*h;w.multiplyScalar(Math.exp(-.9*h))}
+   for(let i=1;i<=HVN;i++){const u=i/HVN,w=v[i];if(free){w.y-=9.8*h;w.multiplyScalar(Math.exp(-.8*h))}else if(i<ci){const K=(1500*(1-u)**2+230)*(s.hd?4:1),D=2*Math.sqrt(K)*(.42+.35*(1-u));if(tp){hvA.copy(o).lerp(s.tip,u);hvA.y-=.3*u*(1-u)*B*clamp(1.4-s.st*2,0,1)}else{hvA.copy(o).addScaledVector(d,sg*i);if(!s.hd)hvA.y-=.12*u*u*B}hvA.sub(p[i]).multiplyScalar(K);const l=hvA.length();if(l>320*B)hvA.multiplyScalar(320*B/l);w.addScaledVector(hvA,h).multiplyScalar(Math.exp(-D*h))}else{w.y-=3*h;w.multiplyScalar(Math.exp(-.9*h))}
     const l=w.length()*h;if(l>.35)w.multiplyScalar(.35/l);p[i].addScaledVector(w,h)}
    if(tp)p[HVN].copy(s.tip);
    for(let it=0;it<6;it++){for(let i=1;i<=HVN;i++){const a=p[i-1],b=p[i];hvA.copy(b).sub(a);const l=hvA.length()||1e-4,e=(l-sg)/l;if(tp&&e<0&&l>sg*.6)continue;const wa=i===1?0:1,wb=i===HVN&&tp?0:1;if(!(wa+wb))continue;a.addScaledVector(hvA,e*wa/(wa+wb));b.addScaledVector(hvA,-e*wb/(wa+wb))}
@@ -4336,7 +4336,7 @@ class HvArm{constructor(hand,s){const a=this;a.s=s;a.hand=hand;a.op=0;a.want=fal
     else if(c.ci>HVN){const m=march(a.base,d,L+.4*B,.03);if(m&&m.t<L+.3*B){const s9=hvE.crossVectors(d,UP).normalize().multiplyScalar(.45*B).clone(),w=[1,-1].every(e=>{const x=march(hvD.copy(a.base).addScaledVector(s9,e),d,m.t+1.6*B,.03);return x});if(w)L=Math.max(.5*B,m.t-(c.tz*1.25*(1+.75*c.bx)-.07)*B)}}
     if((a.gr||a.dh)&&!VR.on)d.copy(F);if(a.dh&&a.pd){if(!a.qf){a.qf=true;(a.qd=a.qd||new THREE.Quaternion()).setFromUnitVectors(d,a.pd)}d.applyQuaternion(a.qd)}const u=L/HVL/B;c.at+=(u-c.at)*near01(dt,u<c.at?22:VR.on?12:10)}
    else if(!mine&&a.pr>=1&&a.tx){const l=hvE.copy(a.tx).sub(a.base).length();if(l>.05){d.copy(hvE).divideScalar(l);a.claw.at=clamp(l/HVL/B,.05,1.05)}}
-   if(!a.claw.live)a.claw.start(hvC,d,B);a.claw.cl+=((a.trig||a.dh?1:0)-a.claw.cl)*near01(dt,18);a.claw.step(a.base,d.clone(),B,dt)}}
+   if(!a.claw.live)a.claw.start(hvC,d,B);a.claw.cl+=((a.trig||a.dh?1:0)-a.claw.cl)*near01(dt,18);a.claw.hd=a.dh;a.claw.step(a.base,d.clone(),B,dt)}}
  wheelAt(o){return this.wh.localToWorld(o.set(0,.185,0))}
  kill(){if(this.claw)this.claw.kill();this.hand.remove(this.root)}}
 const hvOrM=new THREE.MeshBasicMaterial({color:'#1a83ff'}),hvOrH=new THREE.MeshBasicMaterial({color:'#7fd6ff',transparent:true,opacity:.12,depthWrite:false,blending:THREE.AdditiveBlending});
