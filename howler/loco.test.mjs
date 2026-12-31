@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
-import { shapes, branches, bark, ground, DESIGN, SPAWN } from './forest.js';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
@@ -57,7 +57,7 @@ near(own[0].r, 0.2, 1e-9, 'thickness'); near(own.at(-1).r, 0, 1e-9, 'sharp tip')
 near(half.r / (0.2 * 0.92 ** 4 * 1.09), (1 - 0.5 ** (1 / 2.37)) ** 0.69, 0.03, 'half way down the spike'); assert.ok(own.some(o => Math.abs(whole - o.s - 2) < 1e-6), 'spike start');
 
 // every branch: rooted in a trunk, 2 to 5 pieces with real bends, no two alike, ending up, straight or down, solid where it is drawn, through nothing else
-const world = new World(shapes), twigs = shapes.filter(s => s.look === 'twig'), trunks = shapes.filter(s => s.look === 'bark'), counts = {}, ends = {}, looks = new Set(); let gentlest = 180, sharpest = 0, bendHead = 1, bendHand = 1, shots = 0, drawnOff = 0, gap = 9; const reaches = [];
+const world = new World(shapes, PIT), twigs = shapes.filter(s => s.look === 'twig'), trunks = shapes.filter(s => s.look === 'bark'), counts = {}, ends = {}, looks = new Set(); let gentlest = 180, sharpest = 0, bendHead = 1, bendHand = 1, shots = 0, drawnOff = 0, gap = 9; const reaches = [];
 for (const { path, end, rings, solid, forks } of branches) {
   const legs = path.slice(1).map((q, i) => q.clone().sub(path[i])), rise = Math.asin(legs.at(-1).y / legs.at(-1).length()), root = trunks.find(s => s.b.y > 6 && distance(s, path[0], n) < 0); reaches.push(path.at(-1).distanceTo(path[0].clone().addScaledVector(legs[0].clone().normalize(), root.r))); counts[legs.length] = (counts[legs.length] || 0) + 1; ends[end] = (ends[end] || 0) + 1;
   looks.add(legs.map(l => l.length().toFixed(2) + (l.y / l.length()).toFixed(2)).join()); assert.ok(trunks.some(s => distance(s, path[0], n) < 0), 'loose branch');
@@ -119,6 +119,38 @@ for (const s of slim) {
 }
 assert.ok(slim.length > 40 && climbed === slim.length, `climbed ${climbed} of ${slim.length} trunks`);
 
+// nothing hangs in the air: every rock, log, root and pillar touches the ground, the cave floor or something else
+for (const s of shapes.filter(s => ['rock', 'caverock', 'bark', 'pillar'].includes(s.look))) {
+  const spots = s.a ? Array.from({ length: 21 }, (_, k) => s.a.clone().lerp(s.b, k / 20)) : [s.p];
+  assert.ok(spots.some(at => at.y > PIT.roof && at.y - ground(at.x, at.z) < s.r || shapes.some(o => o !== s && !['twig', 'caverock'].includes(o.look) && distance(o, at, n) < s.r)), 'floating ' + s.look);
+  if (s.look === 'caverock') assert.ok(Math.abs(s.p.y - PIT.floor) < s.r * 0.5, 'rock off the cave floor');
+}
+
+// the well: float at the surface, paddle, dive, climb out
+const swimmer = (x, y, z) => { p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(V(PIT.x + x, y, PIT.z + z)); return p; }, arms = (x, y, z) => p.handL.forEach((h, i) => h.set((i ? 1 : -1) * x, 1 + y, z));
+swimmer(0, 1.4, 0); run(p, 1500); const float = p.head.y - PIT.level; assert.ok(float > 0.05 && float < 0.3 && p.vel.length() < 0.1, 'floats with the eyes out ' + float);
+const strokes = (n, from, to) => { for (let c = 0; c < n; c++) { run(p, 25, k => arms(0.25, ...to.map((b, j) => b + (from[j] - b) * k))); run(p, 25, k => arms(0.25, ...from.map((a, j) => a + (to[j] - a) * k))); } };
+const swum = (from, to) => { swimmer(5, -8, 0); arms(0.25, ...to); p.spawn(p.head.clone()); const at = p.head.clone(); strokes(6, from, to); return p.head.clone().sub(at); };
+const ahead = swum([-0.1, -0.75], [-0.1, -0.1]), back = swum([-0.1, 0.75], [-0.1, 0.1]), idle = swum([-0.3, -0.1], [-0.3, -0.1]);
+assert.ok(ahead.z < -3 && back.z > 3 && Math.abs(idle.z) < 0.01 && idle.y > 0 && idle.y < 4, `paddling ${ahead.z} ${back.z} ${idle.y}`);
+swimmer(0, PIT.level + 0.1, 0); strokes(14, [-0.75, 0], [-0.1, 0]); const dive = p.head.y; assert.ok(dive < -4, 'dives ' + dive); strokes(24, [0.75, 0], [0.05, 0]); run(p, 200, () => rest(p)); assert.ok(p.head.y > PIT.level, 'and comes up again ' + p.head.y);
+let escaped = 0; for (let k = 0; k < 8; k++) { // hook the rim from the water, pull, and end up standing on it: at each of the eight sides
+  swimmer(0, PIT.level + 0.15, 0); p.spawn(p.head.clone(), k * Math.PI / 4); run(p, 40); run(p, 8, q => arms(0.2, 0.95 * q, -0.2)); run(p, 10, q => arms(0.2, 0.95, -0.2 - 0.85 * q)); run(p, 6, q => arms(0.2, 0.95 - 0.25 * q, -1.05));
+  run(p, 22, q => arms(0.2, 0.7 - q, -1.05 + 0.35 * q)); run(p, 10, q => arms(0.2, -0.3, -0.7 + 0.9 * q)); run(p, 100, () => rest(p)); if (Math.hypot(p.head.x - PIT.x, p.head.z - PIT.z) > PIT.hole && p.head.y > 0.45) escaped++;
+}
+// flailing in the cave at silly speed never leaves it through the rock
+let deepCave = 1; const earth = shapes.filter(s => ['earth', 'caverock', 'pillar', 'stone'].includes(s.look));
+for (let round = 0; round < 40; round++) {
+  let a, r, y; do { a = rnd(0, 6.28); r = rnd(0, 14); y = rnd(-13, -4); } while (earth.some(s => distance(s, V(PIT.x + Math.cos(a) * r, y, PIT.z + Math.sin(a) * r), n) < 0.3)); swimmer(Math.cos(a) * r, y, Math.sin(a) * r); const to = [V(), V()];
+  run(p, 500, (k, i) => {
+    if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.add(dir().multiplyScalar(25));
+    for (const at of [p.lastHead, ...p.hands]) deepCave = Math.min(deepCave, ...earth.map(s => distance(s, at, n)));
+    assert.ok(p.head.y > PIT.floor && (p.head.y > PIT.roof || Math.hypot(p.head.x - PIT.x, p.head.z - PIT.z) < PIT.wide * 1.04), 'left the cave');
+  });
+}
+console.log({ float, ahead: ahead.z, back: back.z, idleRise: idle.y, dive, escaped, deepCave });
+assert.ok(escaped >= 6, 'climbs out ' + escaped); assert.ok(deepCave > 0, 'tunnelled into the rock');
+
 // wild flailing all over the real forest: nothing ever ends up inside ground, trunks, decks or cliffs
 let deepHead = 1, deepHand = 1, far = 0, high = 0;
 for (let round = 0; round < 60; round++) {
@@ -129,7 +161,7 @@ for (let round = 0; round < 60; round++) {
     if (i % 9 === 0) { to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); lean.copy(dir()).multiplyScalar(rnd(0, 0.05)); }
     p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); p.headL.add(lean); if (i % 200 === 199) p.turn(Math.PI / 4);
     if (i % 50 === 0) p.vel.add(dir().multiplyScalar(12));
-    if (i) { for (const s of [...world.near, { kind: 'ground' }]) { deepHead = Math.min(deepHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { deepHand = Math.min(deepHand, distance(s, h, n)); }); } }
+    if (i) { for (const s of world.open(p.lastHead) ? world.near : [...world.near, { kind: 'ground' }]) { deepHead = Math.min(deepHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { deepHand = Math.min(deepHand, distance(s, h, n)); }); } }
     far = Math.max(far, Math.hypot(p.head.x, p.head.z)); high = Math.max(high, p.head.y); assert.ok(Number.isFinite(p.pos.length()));
   });
 }

@@ -9,7 +9,7 @@ export const shapes = [], branches = [], leaves = [], tufts = [];   // leaves an
 const add = (look, s) => (shapes.push(Object.assign(s, { look })), s);
 
 const hills = [[-22, 18, 1.8, 17], [20, 24, 2.4, 20], [27, -14, 1.5, 15], [-26, -16, 2.6, 21], [2, -30, 1.7, 18]]
-  .map(([x, z, h, r]) => add('hill', ball(V(x, h - r, z), r)));
+  .map(([x, z, h, r]) => Object.assign(add('hill', ball(V(x, h - r, z), r)), { above: true })); // above: the hidden rest of the ball is not in the cave
 export const ground = (x, z) => Math.max(0, ...hills.map(h => {
   const k = h.r ** 2 - (x - h.p.x) ** 2 - (z - h.p.z) ** 2; return k > 0 ? h.p.y + Math.sqrt(k) : 0; }));
 
@@ -122,5 +122,23 @@ for (let i = 0, n = 32; i < n; i++) { // cliffs all round
   const a = i / n * Math.PI * 2, h = rnd(7, 11);
   add('cliff', box(V(Math.sin(a) * (EDGE + 2), h - 2, Math.cos(a) * (EDGE + 2)), V(5.4, h, rnd(2.4, 3.4)), new Quaternion().setFromEuler(new Euler(0, a + rnd(-0.12, 0.12), 0))));
 }
+// the well in the clearing, and the flooded cave under it. A ring of boxes leaves exactly a many-sided hole in the middle
+export const PIT = { x: -2.6, z: -5, r: 18.5, level: -0.3, hole: 0.95, wide: 16, roof: -3, floor: -14 };
+function around(n, look, inner, outer, low, high, wide = outer * Math.tan(Math.PI / n)) {
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, mid = (inner + outer) / 2;
+    add(look, box(V(PIT.x + Math.cos(a) * mid, (low + high) / 2, PIT.z + Math.sin(a) * mid), V((outer - inner) / 2, (high - low) / 2, wide), new Quaternion().setFromAxisAngle(V(0, 1, 0), -a))); }
+}
+around(4, 'stone', PIT.hole, 1.25, 0, 0.6, 0.52); around(8, 'stone', PIT.hole, 1.23, 0, 0.55);
+around(8, 'earth', PIT.hole, 19, PIT.roof, 0, 19); // everything between the grass and the cave
+around(12, 'earth', PIT.wide, 19, PIT.floor - 1, PIT.roof); add('earth', box(V(PIT.x, PIT.floor - 1, PIT.z), V(19, 1, 19)));
+const timber = (x, y, z, X, Y, Z, tilt = 0) => add('timber', box(V(PIT.x + x, y, PIT.z + z), V(X, Y, Z), new Quaternion().setFromAxisAngle(V(1, 0, 0), tilt)));
+[-1.36, 1.36].forEach(x => timber(x, 1.2, 0, 0.07, 1.2, 0.07)); timber(0, 2.2, 0, 1.36, 0.06, 0.06); [1, -1].forEach(k => timber(0, 2.42, k * 0.5, 1.65, 0.04, 0.62, k * 0.6));
+
 buds.forEach(grow);
-for (let i = 0; i < 420; i++) { const a = rnd(0, 6.283), r = Math.sqrt(rnd()) * (EDGE - 2), x = Math.cos(a) * r, z = Math.sin(a) * r; tufts.push({ p: V(x, ground(x, z), z), s: rnd(0.25, 0.6), a: rnd(0, 3) }); }
+for (let i = 0; i < 420; i++) { const a = rnd(0, 6.283), r = Math.sqrt(rnd()) * (EDGE - 2), x = Math.cos(a) * r, z = Math.sin(a) * r; const t = { p: V(x, ground(x, z), z), s: rnd(0.25, 0.6), a: rnd(0, 3) }; if (Math.hypot(x - PIT.x, z - PIT.z) > 1.6) tufts.push(t); }
+// inside the cave, last so the forest above keeps its random numbers: boulders resting on the floor, pillars, water weed
+export const weeds = [];
+const below = (a, r, y) => V(PIT.x + Math.cos(a) * r, y, PIT.z + Math.sin(a) * r);
+for (let i = 0; i < 22; i++) add('caverock', ball(below(rnd(0, 6.28), rnd(3, 15), PIT.floor), rnd(0.5, 1.9)));
+for (let i = 0; i < 4; i++) { const at = below(i * 1.57 + rnd(0, 0.8), rnd(7, 11), 0); add('pillar', capsule(at.clone().setY(PIT.floor - 1), at.clone().setY(PIT.roof + 1), rnd(0.6, 1.1))); }
+for (let i = 0; i < 90; i++) weeds.push({ p: below(rnd(0, 6.28), Math.sqrt(rnd()) * 15, PIT.floor), s: rnd(0.8, 2.4), a: rnd(0, 3) });

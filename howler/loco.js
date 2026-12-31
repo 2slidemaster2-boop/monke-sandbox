@@ -29,6 +29,7 @@ export const TUNE = {
   handR: 0.05, slide: 0.03, precision: 0.995,  // all of the above are the prefab's values
   headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
+  lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ID = new Quaternion();
 
@@ -106,14 +107,17 @@ function hitBox(o, u, s, r) {
 }
 
 export class World {
-  constructor(shapes) { this.shapes = shapes; this.near = shapes; }
+  // pit = { x, z, r, level }: a round patch without the flat ground, where shapes make the floor instead and water stands up to level
+  constructor(shapes, pit = null) { this.shapes = shapes; this.near = shapes; this.pit = pit; }
+  open(p) { const w = this.pit; return !!w && Math.hypot(p.x - w.x, p.z - w.z) < w.r; }
+  depth(p) { return this.open(p) ? Math.max(0, this.pit.level - p.y) : 0; }
   // one pass per frame, so the many casts only look at what is within reach
-  focus(p, r = 6) { this.near = this.shapes.filter(s => s.p.distanceToSquared(p) < (s.reach + r) ** 2); }
+  focus(p, r = 6) { this.near = this.shapes.filter(s => (p.y > -1 || !s.above) && s.p.distanceToSquared(p) < (s.reach + r) ** 2); }
   // Unity's Physics.SphereCast (r = 0 is Physics.Raycast). Returns { distance, point, normal } or null.
   cast(o, r, dir, max) {
     const len = dir.length(); if (!(len > 0)) return null;
     const u = V().copy(dir).divideScalar(len), n = V(); let best = max, who = null;
-    if (u.y < 0 && o.y > r && (o.y - r) / -u.y <= best) { best = (o.y - r) / -u.y; who = GROUND; }
+    if (u.y < 0 && o.y > r && (o.y - r) / -u.y <= best && !this.open(V().copy(o).addScaledVector(u, (o.y - r) / -u.y))) { best = (o.y - r) / -u.y; who = GROUND; }
     for (const s of this.near) {
       const x = s.p.x - o.x, y = s.p.y - o.y, z = s.p.z - o.z, R = s.reach + r, along = x * u.x + y * u.y + z * u.z;
       if (along < -R || along > best + R || x * x + y * y + z * z - along * along > R * R || distance(s, o, n) <= r) continue;
@@ -133,7 +137,7 @@ export class Player {
     this.pos = V(); this.yaw = 0; this.q = new Quaternion();       // the rig (play space)
     this.headL = V(); this.handL = [V(), V()];                     // tracked positions inside the rig, [left, right]
     this.vel = V(); this.head = V(); this.lastHead = V(); this.hands = [V(), V()];
-    this.touching = [false, false]; this.grounded = false;
+    this.touching = [false, false]; this.grounded = false; this.wet = 0; this.arms = [V(), V()];
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
   toWorld(l, out = V()) { return out.copy(l).applyQuaternion(this.q).add(this.pos); }
@@ -143,7 +147,7 @@ export class Player {
   spawn(p, yaw = 0) {
     this.setYaw(yaw); this.pos.set(0, 0, 0); this.pos.subVectors(p, this.toWorld(this.headL));
     this.head.copy(p); this.lastHead.copy(p); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0);
-    this.avg.set(0, 0, 0); this.past.forEach(v => v.set(0, 0, 0)); this.resetHands();
+    this.arms.forEach((a, i) => a.copy(this.handL[i]).sub(this.headL)); this.avg.set(0, 0, 0); this.past.forEach(v => v.set(0, 0, 0)); this.resetHands();
   }
   // Player.Turn, but for snap turns: the rig swinging round the head is not counted as speed, and hands let go
   turn(a) {
@@ -159,9 +163,22 @@ export class Player {
 
   /* What Unity's rigidbody does between updates: gravity, then head ball and body capsule against the world */
   physics(dt) {
-    this.vel.y -= TUNE.gravity * dt; this.grounded = false;
+    this.vel.y -= TUNE.gravity * dt; this.grounded = false; this.swim(dt);
     const n = Math.max(1, Math.ceil(this.vel.length() * dt / 0.05));
     for (let i = 0; i < n; i++) { this.sweep(this.vel.clone().multiplyScalar(dt / n)); this.bump(); this.bump(); }
+  }
+  /* Water: carries a body that is just over half under, so the eyes float above the surface, and only slightly more when deeper.
+     A hand dragged through it pushes the body the other way. Reaching out along the arm slices through, so strokes need no special recovery. */
+  swim(dt) {
+    const T = TUNE, tall = T.headR + T.bodyDrop + T.bodyR; this.wet = Math.min(1, this.world.depth(V().copy(this.head).setY(this.head.y - T.bodyDrop - T.bodyR)) / tall);
+    for (const i of [0, 1]) {
+      const arm = this.handL[i].clone().sub(this.headL), u = arm.clone().sub(this.arms[i]).divideScalar(dt); this.arms[i].copy(arm);
+      if (!this.wet || this.touching[i] || !this.world.depth(this.hands[i])) continue;
+      const out = arm.normalize(), reach = u.dot(out); if (reach > 0) u.addScaledVector(out, (T.slice - 1) * reach);
+      u.clampLength(0, 4); this.vel.addScaledVector(u.applyQuaternion(this.q), -T.paddle * u.length() * dt);
+    }
+    if (!this.wet) return;
+    this.vel.y += T.gravity * T.lift * Math.min(1, this.wet / 0.55) * dt; this.vel.multiplyScalar(Math.exp(-T.waterDrag * this.wet * dt));
   }
   // the tracked head may lean into a wall, so moves are swept from it and shapes it overlaps are pushed out in bump()
   sweep(d, bounce = true) {
@@ -176,7 +193,7 @@ export class Player {
     }
   }
   bump() {
-    const n = V(), all = [GROUND, ...this.world.near];
+    const n = V(), all = this.world.open(this.head) ? this.world.near : [GROUND, ...this.world.near];
     for (const s of all) { const d = distance(s, this.head, n); if (d < TUNE.headR - 1e-4) { this.sweep(n.clone().multiplyScalar(TUNE.headR - d), false); this.land(n); } }
     // the capsule hangs from the head: whatever blocks the way down lifts it, so it can never be pushed out underneath
     const hit = this.world.cast(this.head, TUNE.bodyR - 0.002, V(0, -1, 0), TUNE.bodyDrop);
