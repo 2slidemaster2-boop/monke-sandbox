@@ -42,8 +42,8 @@ a{color:#e8b13f}
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { World, Player } from './loco.js';
-import { shapes, leaves, tufts, SPAWN, EDGE } from './forest.js';
+import { World, Player, distance } from './loco.js';
+import { shapes, leaves, branches, tufts, SPAWN, EDGE } from './forest.js';
 import { Howler, openness } from './howler.js';
 import { directRoom } from './room.js';
 
@@ -98,7 +98,16 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
 {
   const along = s => Q().setFromUnitVectors(UP, V().subVectors(s.b, s.a).normalize()), bark = of('bark'), barkMat = stretch(TEX.bark, 5);
   instances(new T.CylinderGeometry(1, 1, 1, 10, 1, true), barkMat, bark.map(s => [s.p, along(s), V(s.r * 1.02, s.a.distanceTo(s.b), s.r * 1.02)]));
-  instances(new T.SphereGeometry(1.02, 7, 4), barkMat, bark.filter(s => s.r < 0.45).flatMap(s => (s.twig ? [s.b] : [s.a, s.b]).map(p => [p, along(s), V(s.r, s.r, s.r)])));
+  instances(new T.SphereGeometry(1, 10, 4), barkMat, bark.filter(s => s.r < 0.45).flatMap(s => [s.a, s.b].filter(p => !bark.some(o => distance(o, p, M) < -s.r)).map(p => [p, along(s), V(s.r * 1.02, s.r * 1.02, s.r * 1.02)])), 0); // rounded ends, but not those hidden inside a trunk
+  const pos = [], uv2 = [], index = []; // all branches in one mesh: a skin over their rings
+  for (const [rings, SIDES] of branches.flatMap(b => [[b.rings, 8], ...b.forks.map(f => [f.rings, 6])])) rings.forEach(({ p, q, r, s }, i) => {
+    for (let k = 0; k <= SIDES; k++) {
+      const a = k / SIDES * Math.PI * 2, at = pos.length / 3; M.set(Math.sin(a) * r, 0, Math.cos(a) * r).applyQuaternion(q).add(p); pos.push(M.x, M.y, M.z); uv2.push(k / SIDES, s * 5);
+      if (i && k) index.push(at - SIDES - 2, at - SIDES - 1, at - 1, at - SIDES - 1, at, at - 1);
+    }
+  });
+  const skin = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pos, 3)).setAttribute('uv', new T.Float32BufferAttribute(uv2, 2)); skin.setIndex(index);
+  sc.add(new T.Mesh(skin, new T.MeshLambertMaterial({ map: TEX.bark, flatShading: true })));
   instances(new T.DodecahedronGeometry(1.06, 1), stretch(TEX.rock, 2), of('rock').map(s => [s.p, spin(), V(s.r, s.r, s.r)]));
   const cube = new T.BoxGeometry(2, 2, 2);
   instances(cube, stretch(TEX.wood, 2), of('wood').map(s => [s.p, s.q, s.half]), 0.06);

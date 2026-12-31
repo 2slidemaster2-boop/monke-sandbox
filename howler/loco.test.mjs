@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
-import { shapes, branches, SPAWN } from './forest.js';
+import { shapes, branches, bark, ground, DESIGN, SPAWN } from './forest.js';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
@@ -51,21 +51,35 @@ for (let c = 0; c < 8; c++) {
 }
 assert.ok(climb.at(-1) > 3, 'climbs a trunk ' + climb.map(v => v.toFixed(2)));
 
-// every branch: rooted in a trunk, 2 to 4 sharp turns, each sharper than the last, pieces that meet exactly
-const world = new World(shapes), twigs = shapes.filter(s => s.twig), trunks = shapes.filter(s => s.look === 'bark' && !s.twig), counts = new Set(); let gentlest = 180, sharpest = 0, bendHead = 1, bendHand = 1, shots = 0, at0 = 0;
-for (const path of branches) {
-  const parts = twigs.slice(at0, at0 += path.length - 1), leg = i => parts[i].b.clone().sub(parts[i].a); let last = 0; counts.add(parts.length - 1);
-  assert.ok(trunks.some(s => distance(s, path[0], n) < 0), 'loose branch');
-  parts.forEach((s, i) => {
-    assert.ok(s.a === path[i] && s.b === path[i + 1], 'pieces joined'); if (!i) return;
-    const turn = leg(i).angleTo(leg(i - 1)) * 180 / Math.PI; assert.ok(turn > last + 10, 'each turn is sharper'); last = turn; gentlest = Math.min(gentlest, turn); sharpest = Math.max(sharpest, turn);
-  });
+// the design itself comes out as drawn in the branch editor: 2 m spike, this much thickness left along it, tip on the last point (plus the editor's small lift)
+const own = bark(DESIGN.points.map(([x, y]) => V(x, y)), DESIGN.radius), whole = own.at(-1).s, half = own.find(o => Math.abs(whole - o.s - 1) < 1e-6);
+near(own[0].r, 0.2, 1e-9, 'thickness'); near(own.at(-1).r, 0, 1e-9, 'sharp tip'); near(own.at(-1).p.distanceTo(V(3.496, 0.872)), 0.42 * 0.2 * 0.92 ** 5, 1e-6, 'tip place');
+near(half.r / (0.2 * 0.92 ** 4 * 1.09), (1 - 0.5 ** (1 / 2.37)) ** 0.69, 0.03, 'half way down the spike'); assert.ok(own.some(o => Math.abs(whole - o.s - 2) < 1e-6), 'spike start');
+
+// every branch: rooted in a trunk, 2 to 5 pieces with real bends, no two alike, ending up, straight or down, solid where it is drawn, through nothing else
+const world = new World(shapes), twigs = shapes.filter(s => s.look === 'twig'), trunks = shapes.filter(s => s.look === 'bark'), counts = {}, ends = {}, looks = new Set(); let gentlest = 180, sharpest = 0, bendHead = 1, bendHand = 1, shots = 0, drawnOff = 0, gap = 9; const reaches = [];
+for (const { path, end, rings, solid, forks } of branches) {
+  const legs = path.slice(1).map((q, i) => q.clone().sub(path[i])), rise = Math.asin(legs.at(-1).y / legs.at(-1).length()), root = trunks.find(s => s.b.y > 6 && distance(s, path[0], n) < 0); reaches.push(path.at(-1).distanceTo(path[0].clone().addScaledVector(legs[0].clone().normalize(), root.r))); counts[legs.length] = (counts[legs.length] || 0) + 1; ends[end] = (ends[end] || 0) + 1;
+  looks.add(legs.map(l => l.length().toFixed(2) + (l.y / l.length()).toFixed(2)).join()); assert.ok(trunks.some(s => distance(s, path[0], n) < 0), 'loose branch');
+  assert.ok(end === 'up' ? rise > 0.25 : end === 'down' ? rise < -0.25 : Math.abs(rise) < 0.1, `${end} ${rise}`);
+  legs.forEach((l, i) => { if (i) { const turn = l.angleTo(legs[i - 1]) * 180 / Math.PI; gentlest = Math.min(gentlest, turn); sharpest = Math.max(sharpest, turn); } });
+  for (const c of [{ rings, solid }, ...forks]) { const { rings, solid } = c, steps = rings.slice(1).map((o, i) => [rings[i], o]).filter(([a, b]) => b.s > a.s); solid.forEach((s, i) => { drawnOff = Math.max(drawnOff, ...steps[i].map(o => Math.abs(o.r - s.r))); }); // nor solid where nothing is drawn
+  rings.forEach((o, i) => { if (i && o.s > rings[i - 1].s) for (const f of [0, 0.5, 1]) for (let k = 0; k < 6; k++) { // the drawn skin against the solid one
+    const [a, b] = [rings[i - 1], o].map(({ p, q, r }) => V(Math.sin(k * 1.047) * r, 0, Math.cos(k * 1.047) * r).applyQuaternion(q).add(p)); a.lerp(b, f); const d = Math.min(...solid.map(s => distance(s, a, n)));
+    if (d > 0 || rings[i - 1].r > 0) drawnOff = Math.max(drawnOff, d); } }); }
+  for (const f of forks) assert.ok(solid.some(s => distance(s, f.path[0], n) < 0), 'loose fork');
+  const whole = [solid, ...forks.map(f => f.solid)].flat(), mine = new Set(whole), trunk = trunks.filter(s => distance(s, path[0], n) < 0), others = shapes.filter(s => s.look !== 'hill' && !mine.has(s) && !trunk.includes(s) && s.p.distanceTo(path[0]) < s.reach + 9);
+  for (const s of whole) for (let k = 0; k <= 8; k++) { const at = s.a.clone().lerp(s.b, k / 8); if (trunk.some(t => distance(t, at, n) < 0.3)) continue; gap = Math.min(gap, at.y - ground(at.x, at.z) - s.r, ...others.map(o => distance(o, at, n) - s.r)); }
 }
-assert.ok(at0 === twigs.length && [...counts].sort().join() === '2,3,4' && gentlest > 19, `turns ${[...counts]} ${gentlest}`);
+const long = reaches.sort((a, b) => a - b); assert.ok(long[0] > 2.8, 'too short ' + long[0]);
+console.log({ branches: branches.length, forks: branches.flatMap(b => b.forks).length, shortest: long[0], middle: long[long.length >> 1], longest: long.at(-1), counts, ends, gentlest, sharpest, drawnOff, gap });
+assert.ok(Object.keys(counts).join() === '2,3,4,5' && Object.values(counts).every(c => c > branches.length * 0.1) && looks.size === branches.length, 'pieces');
+assert.ok(['up', 'straight', 'down'].every(e => ends[e] > branches.length * 0.2) && branches.length > 250, 'ends');
+assert.ok(gentlest > 10 && drawnOff < 0.02 && gap > 0.1, 'shape');
 for (const s of shapes.filter(s => s.look === 'wood')) assert.ok(trunks.some(t => t.r >= 0.5 && distance(t, s.p, n) < 0), 'loose deck');
 
-// fast hands and bodies thrown at every turn from all sides stop outside the bark
-for (const path of branches) for (const joint of path.slice(1, -1)) for (let k = 0; k < 6; k++) {
+// fast hands and bodies thrown at every turn and tip from all sides stop outside the bark
+for (const joint of branches.flatMap(b => [...b.path.slice(1, -1), ...b.forks.flatMap(f => [f.path[1], f.rings.at(-1).p]), b.rings.at(-1).p, b.rings.at(-5).p])) for (let k = 0; k < 6; k++) {
   const u = dir(), from = joint.clone().addScaledVector(u, rnd(0.5, 0.9)); if (from.y < 0.3 || shapes.some(s => distance(s, from, n) < 0.16)) continue;
   world.focus(from); assert.ok(world.cast(from, 0, u.clone().negate(), 1), 'gap at a turn'); shots++;
   p = new Player(world); p.headL.set(0, 1, 0); p.handL.forEach(h => h.copy(p.headL)); p.spawn(from); p.vel.copy(u).multiplyScalar(-15);
@@ -86,14 +100,14 @@ for (const s of twigs) {
   run(p, 1, () => p.handL.forEach(h => { h.y = hook.y; })); run(p, 1, () => p.handL.forEach(h => { h.x = hook.x; }));
   run(p, 14, k => p.handL.forEach(h => h.copy(hook).setY(hook.y - 0.5 * k))); if (p.head.y > y + 0.1) hung++;
 }
-assert.ok(tried > 200 && hung > tried * 0.8, `pulled up on ${hung} of ${tried} pieces`);
+assert.ok(tried > 150 && hung > tried * 0.8, `pulled up on ${hung} of ${tried} pieces`);
 
-// real trunks can be climbed: squeeze and pull, best of eight sides because branches get in the way
-const slim = trunks.filter(s => s.b.y > 6 && s.r < 0.55); let climbed = 0;
+// slim trunks can be climbed (thick ones and deck trees are for branches and bridges): squeeze and pull, best of sixteen sides because branches and roots get in the way
+const slim = trunks.filter(s => s.b.y > 6 && s.r < 0.5); let climbed = 0;
 for (const s of slim) {
   const at = y => s.a.clone().lerp(s.b, (y - s.a.y) / (s.b.y - s.a.y)), g = s.a.y + 1; let best = 0;
-  for (let k = 0; k < 8 && best < 3; k++) {
-    const out = V(Math.cos(k * 0.785), 0, Math.sin(k * 0.785)), side = V(-out.z, 0, out.x), from = at(g + 0.7).addScaledVector(out, s.r + 0.35); if (shapes.some(o => distance(o, from, n) < 0.16)) continue;
+  for (let k = 0; k < 16 && best < 3; k++) {
+    const out = V(Math.cos(k * 0.393), 0, Math.sin(k * 0.393)), side = V(-out.z, 0, out.x), from = at(g + 0.7).addScaledVector(out, s.r + 0.35); if (shapes.some(o => distance(o, from, n) < 0.16)) continue;
     p = new Player(world); p.headL.set(0, 1, 0); p.handL.forEach(h => h.copy(p.headL)); p.spawn(from);
     const grab = (w, lift) => p.handL.forEach((h, i) => h.copy(at(p.head.y + lift)).addScaledVector(side, (i ? 1 : -1) * w).setY(p.head.y + lift).sub(p.head).add(p.headL));
     for (let c = 0; c < 14; c++) {
@@ -103,7 +117,7 @@ for (const s of slim) {
   }
   if (best > 3) climbed++;
 }
-assert.ok(climbed > slim.length * 0.9, `climbed ${climbed} of ${slim.length} trunks`);
+assert.ok(slim.length > 40 && climbed === slim.length, `climbed ${climbed} of ${slim.length} trunks`);
 
 // wild flailing all over the real forest: nothing ever ends up inside ground, trunks, decks or cliffs
 let deepHead = 1, deepHand = 1, far = 0, high = 0;
@@ -119,6 +133,6 @@ for (let round = 0; round < 60; round++) {
     far = Math.max(far, Math.hypot(p.head.x, p.head.z)); high = Math.max(high, p.head.y); assert.ok(Number.isFinite(p.pos.length()));
   });
 }
-console.log({ slow, quick, climb: climb.at(-1), deepHead, deepHand, far, high, shapes: shapes.length, gentlest, sharpest, shots, bendHead, bendHand, hung: hung + ' of ' + tried, climbed: climbed + ' of ' + slim.length });
+console.log({ slow, quick, climb: climb.at(-1), deepHead, deepHand, far, high, shapes: shapes.length, shots, bendHead, bendHand, hung: hung + ' of ' + tried, climbed: climbed + ' of ' + slim.length });
 assert.ok(deepHead > 0.05, 'head tunnelled'); assert.ok(deepHand > 0, 'hand tunnelled');
 console.log('movement ok');

@@ -1,6 +1,6 @@
 /* The map as plain solid shapes. index.html draws exactly these, so what you see is what you can grab. */
-import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
-import { ball, capsule, box } from './loco.js';
+import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
+import { ball, capsule, box, distance } from './loco.js';
 
 const V = (x, y, z) => new Vector3(x, y, z);
 let seed = 4242; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
@@ -13,32 +13,83 @@ const hills = [[-22, 18, 1.8, 17], [20, 24, 2.4, 20], [27, -14, 1.5, 15], [-26, 
 export const ground = (x, z) => Math.max(0, ...hills.map(h => {
   const k = h.r ** 2 - (x - h.p.x) ** 2 - (z - h.p.z) ** 2; return k > 0 ? h.p.y + Math.sqrt(k) : 0; }));
 
-const trees = [];
+const trees = [], buds = [];
 const room = (x, z, r) => Math.hypot(x, z) > 9 + r && Math.hypot(x, z) < EDGE - 5 && trees.every(t => Math.hypot(x - t.x, z - t.z) > r + t.r + 2.2);
 function tree(x, z, r, h, count) {
   const y = ground(x, z), base = V(x, y - 1, z), top = V(x + rnd(-0.07, 0.07) * h, y + h, z + rnd(-0.07, 0.07) * h), t = { x, z, y, r, h };
-  t.at = k => V(x, y, z).lerp(top, k / h); trees.push(t); add('bark', capsule(base, top, r));
+  t.at = k => V(x, y, z).lerp(top, k / h); trees.push(t); t.trunk = add('bark', capsule(base, top, r));
   for (let i = 0, a = rnd(0, 6); i < 4; i++, a += 1.57) // roots
     add('bark', capsule(V(x + Math.cos(a) * r * 0.5, y + r * 1.5, z + Math.sin(a) * r * 0.5), V(x + Math.cos(a) * r * 2.3, y - 0.05, z + Math.sin(a) * r * 2.3), r * 0.36));
   for (let i = 0, a = rnd(0, 6); i < count; i++, a += 2.1 + rnd(-0.4, 0.4)) {
-    const k = 1.5 + (h - 2) * i / count, size = r > 1 ? 1.6 : 1, thick = rnd(0.11, 0.15) * size;
-    branch(t.at(k), V(Math.cos(a), rnd(0.15, 0.45), Math.sin(a)).normalize(), r, size, thick, k > 3);
+    buds.push({ t, k: 1.5 + (h - 2) * i / count, a, size: r > 1 ? 1.6 : 1, leafy: i % 2 }); // they grow last, when everything they must avoid is there
   }
   const w = 1.5 + r * 2.2; // canopy
   leaves.push({ p: top.clone().add(V(0, w * 0.35, 0)), s: V(w, w * 0.75, w) });
   for (let i = 0, a = rnd(0, 6); i < 3; i++, a += 2.09) leaves.push({ p: top.clone().add(V(Math.cos(a) * w * 0.8, rnd(-0.6, 0.2), Math.sin(a) * w * 0.8)), s: V(w * 0.75, w * 0.5, w * 0.75) });
   return t;
 }
-// 2 to 4 sharp turns, zigzagging, each turn sharper and each piece shorter and thinner than the one before
-function branch(from, d, r, size, thick, leafy) {
-  const turns = 2 + rnd(0, 3) | 0, path = [from], axis = V(rnd(-1, 1), rnd(0.3, 1), rnd(-1, 1)).projectOnPlane(d).normalize();
-  for (let i = 0, turn = rnd(0.35, 0.5), side = rnd() < 0.5 ? 1 : -1; i <= turns; i++) {
-    if (i) { d.applyAxisAngle(axis, side * turn); side = -side; turn += rnd(0.25, 0.33); }
-    const a = path[i], b = a.clone().addScaledVector(d, (0.85 - i * 0.1) * size + (i ? 0 : r)); path.push(b);
-    add('bark', capsule(a, b, thick * 0.84 ** i)).twig = true;
+// the branch drawn by the user in the branch editor: points are [along, up] in metres from the bark, the last one is the very tip
+export const DESIGN = { points: [[0, 0], [0.849, 0.373], [1.616, 0.124], [2.1, 0.54], [2.694, 0.373], [3.496, 0.872]], radius: 0.2, spikeStart: 2, sharpness: 2.37, roundness: 0.31, swell: 0.09 };
+const TAPER = 0.92, LIFT = 0.42; // same as the editor: each piece ends this much thinner, and the tip sits this many end radii above the middle line
+const PIECES = DESIGN.points.slice(1).map(([x, y], i) => { const [a, b] = DESIGN.points[i]; return { long: Math.hypot(x - a, y - b), rise: Math.atan2(y - b, x - a) }; });
+const LONG = PIECES.reduce((sum, p) => sum + p.long, 0), LEAN = Math.atan2(...DESIGN.points.at(-1).toReversed());
+const CUTS = [0, 0.01, 0.04, 0.1, 0.2, 0.33, 0.41, 0.5, 0.6, 0.7, 0.85, 0.95], FEW = [0, 0.045, 0.21, 0.48, 0.79]; // where the spike gets a ring, closest where it narrows fastest; FEW is for thin forks
+// turns a ring's Y along d and its Z as far up as it goes, so the bark lines up from piece to piece
+const facing = d => { const z = V(0, 1, 0).projectOnPlane(d).normalize(); return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(V(0, 0, 0).crossVectors(d, z), d, z)); };
+// The bark as rings { p, q, r, s: distance along }. index.html draws a skin over them and grow() makes them solid.
+export function bark(path, wide, inside = 0, flare = 0, spots = CUTS) { // inside = how much of the first piece is hidden in the trunk, flare = extra thickness where it comes out
+  const lens = path.slice(1).map((p, i) => p.distanceTo(path[i])), total = lens.reduce((a, b) => a + b), n = lens.length, rings = [];
+  const end = wide * TAPER ** n, spike = DESIGN.spikeStart / LONG * (total - inside), swell = spike + 2.4 * end; let before = 0;
+  const cuts = [swell, swell - end, ...spots.map(u => spike * (1 - u))].map(left => total - left).concat(flare ? [0, 0.15, 0.35, 0.6, 1].map(x => inside + 2.5 * wide * x) : []).sort((a, b) => a - b);
+  lens.forEach((len, i) => {
+    const d = path[i + 1].clone().sub(path[i]).divideScalar(len), q = facing(d), thin = i === n - 1 ? Math.max(len - 5 * end, len * 0.3) : len;
+    const ring = (s, turn = q) => {
+      const left = total - before - s, u = 1 - left / spike, shape = u > 0 ? Math.max(0, 1 - u ** (1 / DESIGN.sharpness)) ** (1 - DESIGN.roundness) : 1;
+      const r = wide * TAPER ** i * (1 - (1 - TAPER) * Math.min(1, s / thin)) * (1 + DESIGN.swell * Math.min(1, Math.max(0, (swell - left) / end))) * shape * (1 + flare * Math.min(1, Math.max(0, 1 - (before + s - inside) / (2.5 * wide))) ** 2);
+      rings.push({ p: path[i].clone().addScaledVector(d, s).add(V(0, LIFT * end * (1 - shape), 0)), q: turn, r, s: before + s });
+    };
+    if (i) ring(0, rings.at(-1).q.clone().slerp(q, 0.5)); // rounds the elbow
+    [0, ...cuts.map(s => s - before).filter(s => s > 0.01 && s < len - 0.01), len].forEach(s => ring(s));
+    before += len;
+  });
+  return rings;
+}
+// Every branch is its own mix: the last 2 to 5 pieces of the design, with other lengths and bends, ending up, straight or down
+function sprout(from, a, r, size) {
+  const count = 2 + rnd(0, 4) | 0, end = ['up', 'straight', 'down'][rnd(0, 3) | 0], flip = end === 'down' || end === 'straight' && rnd() < 0.5 ? -1 : 1;
+  const lean = end === 'straight' ? 0 : rnd(0.08, 0.42), legs = [], path = [from];
+  PIECES.slice(-count).forEach((piece, i) => {
+    const rise = end === 'straight' && i === count - 1 ? rnd(-0.08, 0.08) : flip * (lean + (piece.rise - LEAN) * rnd(0.6, 1.1)), side = a + rnd(-0.22, 0.22);
+    legs.push(V(Math.cos(side) * Math.cos(rise), Math.sin(rise), Math.sin(side) * Math.cos(rise)).multiplyScalar(piece.long * rnd(0.75, 1.25)));
+  });
+  const grown = size * rnd(3, 4.5) / legs.reduce((sum, l) => sum.add(l), V(0, 0, 0)).length(); // 3 to 4.5 m from bark to tip, however few pieces
+  legs.forEach((l, i) => path.push(l.setLength(l.length() * grown + (i ? 0 : r)).add(path[i])));
+  const wide = Math.min(r * 0.75, DESIGN.radius * size * rnd(0.9, 1.08));
+  const rings = bark(path, wide, r, Math.min(0.35, r / wide * 0.95 - 1)), b = { path, end, wide, rings, forks: [] };
+  if (rnd() < 0.7) { // a thinner fork leaves sideways before the spike, and bends once
+    const whole = rings.at(-1).s, s = whole * rnd(0.35, 0.5), i = rings.findIndex(o => o.s > s), o = rings[i], was = rings[i - 1], long = grown * LONG * rnd(0.16, 0.22), root = was.p.clone().lerp(o.p, (s - was.s) / (o.s - was.s));
+    const way = o.p.clone().sub(was.p), side = rnd() < 0.5 ? 1 : -1, yaw = Math.atan2(way.z, way.x), rise = rnd(-0.25, 0.4), leg = (turn, up, l) => V(Math.cos(yaw + side * turn) * Math.cos(up), Math.sin(up), Math.sin(yaw + side * turn) * Math.cos(up)).multiplyScalar(l);
+    const bend = root.clone().add(leg(rnd(0.7, 1), rise, long + o.r)), fork = [root, bend, bend.clone().add(leg(rnd(0.3, 0.5), rise + rnd(0.3, 0.5) * (rise > 0 ? -1 : 1), long * 1.4))];
+    b.forks.push({ path: fork, rings: bark(fork, o.r * 0.55, o.r, 0, FEW) });
   }
-  branches.push(path);
-  if (leafy) leaves.push({ p: path.at(-1).clone().addScaledVector(d, 0.2), s: V(1, 0.6, 1).multiplyScalar(rnd(0.4, 0.65)) });
+  return b;
+}
+// room for a branch: clear of the ground, decks, bridges, rocks and every other tree and branch
+const _n = V(0, 0, 0);
+const fits = (b, r, near) => [b, ...b.forks].every(({ rings }) => rings.every((o, i) => {
+  const was = rings[Math.max(0, i - 1)], steps = Math.ceil(o.p.distanceTo(was.p) / 0.12) || 1;
+  for (let k = 1; k <= steps; k++) {
+    const p = was.p.clone().lerp(o.p, k / steps), wide = Math.max(o.r, was.r); if (p.distanceTo(b.path[0]) < r + 0.25) continue; // still at its own trunk
+    if (p.y - wide - ground(p.x, p.z) < 0.4 || Math.hypot(p.x, p.z) > EDGE - 3 || near.some(s => distance(s, p, _n) < wide + 0.2)) return false;
+  }
+  return true;
+}));
+function grow({ t, k, a, size, leafy }) {
+  const from = t.at(k), near = shapes.filter(s => s.look !== 'hill' && s !== t.trunk && s.p.distanceTo(from) < s.reach + 7 * size); let b, tries = 0;
+  do { if (tries++ === 150) return; b = sprout(from, a + rnd(-0.5, 0.5) * (1 + tries / 25), t.r, size); } while (!fits(b, t.r, near)); // no room at all: no branch
+  branches.push(b);
+  for (const c of [b, ...b.forks]) c.solid = c.rings.slice(1).flatMap((o, i) => { const was = c.rings[i]; return o.s > was.s ? [add('twig', capsule(was.p, o.p, (was.r + o.r) / 2))] : []; });
+  if (leafy && k > 4) leaves.push({ p: b.path.at(-2).clone().add(V(0, -0.2, 0)), s: V(1, 0.5, 1).multiplyScalar(rnd(0.4, 0.55)) }); // below the end, so it stays in view
 }
 const deck = (t, k, half = 1.7) => { const c = t.at(k), q = new Quaternion().setFromEuler(new Euler(0, rnd(0, 1.5), 0)); add('wood', box(c, V(half, 0.1, half), q)); return c; };
 
@@ -71,4 +122,5 @@ for (let i = 0, n = 32; i < n; i++) { // cliffs all round
   const a = i / n * Math.PI * 2, h = rnd(7, 11);
   add('cliff', box(V(Math.sin(a) * (EDGE + 2), h - 2, Math.cos(a) * (EDGE + 2)), V(5.4, h, rnd(2.4, 3.4)), new Quaternion().setFromEuler(new Euler(0, a + rnd(-0.12, 0.12), 0))));
 }
+buds.forEach(grow);
 for (let i = 0; i < 420; i++) { const a = rnd(0, 6.283), r = Math.sqrt(rnd()) * (EDGE - 2), x = Math.cos(a) * r, z = Math.sin(a) * r; tufts.push({ p: V(x, ground(x, z), z), s: rnd(0.25, 0.6), a: rnd(0, 3) }); }
