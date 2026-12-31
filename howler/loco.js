@@ -207,7 +207,7 @@ export class Player {
     // is the head allowed to go there?
     const path = this.head.clone().add(move).sub(this.lastHead), end = this.slideCast(this.lastHead, T.headR, path, T.precision, false);
     if (end) {
-      move.subVectors(end, this.lastHead);
+      move.subVectors(end, this.head); // the original subtracts lastHead, which lets a fast head overshoot into thin branches
       path.copy(this.head).sub(this.lastHead).add(move);
       if (W.cast(this.lastHead, 0, path, path.length() + T.headR * T.precision * 0.999)) move.subVectors(this.lastHead, this.head);
     }

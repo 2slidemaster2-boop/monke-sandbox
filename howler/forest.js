@@ -5,7 +5,7 @@ import { ball, capsule, box } from './loco.js';
 const V = (x, y, z) => new Vector3(x, y, z);
 let seed = 4242; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
 export const EDGE = 44, SPAWN = V(0, 1.2, 5);
-export const shapes = [], leaves = [], tufts = [];   // leaves and grass are only for looks
+export const shapes = [], branches = [], leaves = [], tufts = [];   // leaves and grass are only for looks
 const add = (look, s) => (shapes.push(Object.assign(s, { look })), s);
 
 const hills = [[-22, 18, 1.8, 17], [20, 24, 2.4, 20], [27, -14, 1.5, 15], [-26, -16, 2.6, 21], [2, -30, 1.7, 18]]
@@ -15,21 +15,30 @@ export const ground = (x, z) => Math.max(0, ...hills.map(h => {
 
 const trees = [];
 const room = (x, z, r) => Math.hypot(x, z) > 9 + r && Math.hypot(x, z) < EDGE - 5 && trees.every(t => Math.hypot(x - t.x, z - t.z) > r + t.r + 2.2);
-function tree(x, z, r, h, branches) {
+function tree(x, z, r, h, count) {
   const y = ground(x, z), base = V(x, y - 1, z), top = V(x + rnd(-0.07, 0.07) * h, y + h, z + rnd(-0.07, 0.07) * h), t = { x, z, y, r, h };
   t.at = k => V(x, y, z).lerp(top, k / h); trees.push(t); add('bark', capsule(base, top, r));
   for (let i = 0, a = rnd(0, 6); i < 4; i++, a += 1.57) // roots
     add('bark', capsule(V(x + Math.cos(a) * r * 0.5, y + r * 1.5, z + Math.sin(a) * r * 0.5), V(x + Math.cos(a) * r * 2.3, y - 0.05, z + Math.sin(a) * r * 2.3), r * 0.36));
-  for (let i = 0, a = rnd(0, 6); i < branches; i++, a += 2.1 + rnd(-0.4, 0.4)) {
-    const k = 1.5 + (h - 2) * i / branches, from = t.at(k), len = r + rnd(1.3, 2.6) * (r > 1 ? 1.5 : 1);
-    const to = from.clone().add(V(Math.cos(a) * len, rnd(0.2, 0.9), Math.sin(a) * len));
-    add('bark', capsule(from, to, rnd(0.1, 0.15) * (r > 1 ? 1.7 : 1)));
-    if (k > 3) leaves.push({ p: to.clone().add(V(0, 0.25, 0)), s: V(1, 0.6, 1).multiplyScalar(rnd(0.6, 1.1)) });
+  for (let i = 0, a = rnd(0, 6); i < count; i++, a += 2.1 + rnd(-0.4, 0.4)) {
+    const k = 1.5 + (h - 2) * i / count, size = r > 1 ? 1.6 : 1, thick = rnd(0.11, 0.15) * size;
+    branch(t.at(k), V(Math.cos(a), rnd(0.15, 0.45), Math.sin(a)).normalize(), r, size, thick, k > 3);
   }
   const w = 1.5 + r * 2.2; // canopy
   leaves.push({ p: top.clone().add(V(0, w * 0.35, 0)), s: V(w, w * 0.75, w) });
   for (let i = 0, a = rnd(0, 6); i < 3; i++, a += 2.09) leaves.push({ p: top.clone().add(V(Math.cos(a) * w * 0.8, rnd(-0.6, 0.2), Math.sin(a) * w * 0.8)), s: V(w * 0.75, w * 0.5, w * 0.75) });
   return t;
+}
+// 2 to 4 sharp turns, zigzagging, each turn sharper and each piece shorter and thinner than the one before
+function branch(from, d, r, size, thick, leafy) {
+  const turns = 2 + rnd(0, 3) | 0, path = [from], axis = V(rnd(-1, 1), rnd(0.3, 1), rnd(-1, 1)).projectOnPlane(d).normalize();
+  for (let i = 0, turn = rnd(0.35, 0.5), side = rnd() < 0.5 ? 1 : -1; i <= turns; i++) {
+    if (i) { d.applyAxisAngle(axis, side * turn); side = -side; turn += rnd(0.25, 0.33); }
+    const a = path[i], b = a.clone().addScaledVector(d, (0.85 - i * 0.1) * size + (i ? 0 : r)); path.push(b);
+    add('bark', capsule(a, b, thick * 0.84 ** i)).twig = true;
+  }
+  branches.push(path);
+  if (leafy) leaves.push({ p: path.at(-1).clone().addScaledVector(d, 0.2), s: V(1, 0.6, 1).multiplyScalar(rnd(0.4, 0.65)) });
 }
 const deck = (t, k, half = 1.7) => { const c = t.at(k), q = new Quaternion().setFromEuler(new Euler(0, rnd(0, 1.5), 0)); add('wood', box(c, V(half, 0.1, half), q)); return c; };
 

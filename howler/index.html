@@ -98,7 +98,7 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
 {
   const along = s => Q().setFromUnitVectors(UP, V().subVectors(s.b, s.a).normalize()), bark = of('bark'), barkMat = stretch(TEX.bark, 5);
   instances(new T.CylinderGeometry(1, 1, 1, 10, 1, true), barkMat, bark.map(s => [s.p, along(s), V(s.r * 1.02, s.a.distanceTo(s.b), s.r * 1.02)]));
-  instances(new T.SphereGeometry(1, 8, 5), barkMat, bark.filter(s => s.r < 0.45).flatMap(s => [s.a, s.b].map(p => [p, along(s), V(s.r, s.r, s.r)])));
+  instances(new T.SphereGeometry(1.02, 7, 4), barkMat, bark.filter(s => s.r < 0.45).flatMap(s => (s.twig ? [s.b] : [s.a, s.b]).map(p => [p, along(s), V(s.r, s.r, s.r)])));
   instances(new T.DodecahedronGeometry(1.06, 1), stretch(TEX.rock, 2), of('rock').map(s => [s.p, spin(), V(s.r, s.r, s.r)]));
   const cube = new T.BoxGeometry(2, 2, 2);
   instances(cube, stretch(TEX.wood, 2), of('wood').map(s => [s.p, s.q, s.half]), 0.06);

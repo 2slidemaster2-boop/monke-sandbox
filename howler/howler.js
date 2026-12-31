@@ -96,22 +96,21 @@ const both = fn => [1, -1].forEach(fn);
 const m = {
   fur: material('#b48f58', true), cream: material('#dcc794', true), crown: material('#c27c22', true),
   cheek: material('#b98a55', true), beard: material('#c99b45', true),
-  skin: material('#3d3a3c'), pad: material('#6b6264'), nail: material('#17151a'),
+  skin: material('#3d3a3c'),
 };
 
 // ---------- hand: exactly 3 digits, 2 joints each ----------
 // Hand space: fingers point -Y, palm faces -Z. side = +1 is the monkey's left, thumbs point inwards.
 function buildHand(parent, side) {
   const hand = group(parent, 0, -0.32, 0);
-  loft(hand, m.skin, [[0.03, 0], [0.02, 0.028, 0.022], [-0.02, 0.04, 0.026], [-0.06, 0.053, 0.029], [-0.095, 0.053, 0.027], [-0.117, 0.036, 0.018], [-0.12, 0]], 10);
+  loft(hand, m.fur, [[0.03, 0], [0.02, 0.028, 0.022], [-0.02, 0.04, 0.026], [-0.06, 0.053, 0.029], [-0.095, 0.053, 0.027], [-0.117, 0.036, 0.018], [-0.12, 0]], 10);
   ball(hand, m.fur, [0.044, 0.056, 0.022], [0, -0.025, 0.016], 8, 5);
-  ball(hand, m.pad, [0.038, 0.034, 0.012], [side * 0.004, -0.065, -0.021], 8, 5);
+  ball(hand, m.fur, [0.038, 0.034, 0.012], [side * 0.004, -0.065, -0.021], 8, 5);
   const digit = (x, y, z, len, r) => {
     const base = group(hand, x, y, z), tip = group(base, 0, -len, 0), l2 = len * 0.88;
-    loft(base, m.skin, [[r * 0.9, 0], [r * 0.6, r * 0.75], [0, r], [-len * 0.55, r * 0.9], [-len, r * 0.98], [-len - r * 0.6, r * 0.7], [-len - r * 0.9, 0]], 8);
-    loft(tip, m.skin, [[r * 0.85, 0], [r * 0.5, r * 0.75], [0, r * 0.95], [-l2 * 0.6, r * 0.93], [-l2, r * 0.72], [-l2 - r * 0.45, 0]], 8);
-    ball(tip, m.pad, [r * 0.62, l2 * 0.34, r * 0.3], [0, -l2 * 0.62, -r * 0.78], 6, 4);
-    ball(tip, m.nail, [r * 0.55, r * 0.68, r * 0.25], [0, -l2 * 0.8, r * 0.72], 6, 4);
+    loft(base, m.fur, [[r * 0.9, 0], [r * 0.6, r * 0.75], [0, r], [-len * 0.55, r * 0.9], [-len, r * 0.98], [-len - r * 0.6, r * 0.7], [-len - r * 0.9, 0]], 8);
+    loft(tip, m.fur, [[r * 0.85, 0], [r * 0.5, r * 0.75], [0, r * 0.95], [-l2 * 0.6, r * 0.93], [-l2, r * 0.72], [-l2 - r * 0.45, 0]], 8);
+    ball(tip, m.fur, [r * 0.62, l2 * 0.34, r * 0.3], [0, -l2 * 0.62, -r * 0.78], 6, 4);
     return [base, tip];
   };
   const digits = [
