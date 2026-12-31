@@ -44,7 +44,7 @@ textarea{width:100%;height:220px;margin:8px 0;padding:8px;border:0;border-radius
 <div id="edit" class="panel" hidden><h2 id="name"></h2><div id="skin"><div id="looks"></div></div><div id="fields"></div>
 <div class="two"><button id="dup">Copy piece</button><button id="del">Delete</button></div></div>
 <div id="help" class="panel"><span id="say" role="status"></span> Click a piece to pick it, then hold a coloured handle and drag. Move, Turn and Scale (keys 1, 2, 3) change the handles. In Scale the white middle block does the whole piece. You can also drag the piece itself. Drag anywhere else to look around, right-drag to slide, wheel to zoom (on a touch screen, use two fingers).
-Keys: arrows move, Page Up / Page Down lift and lower, R turns, D copies, Delete removes, T top view, Ctrl+Z undo. One square is 1 metre. It saves by itself.</div>
+Keys: arrows move, Page Up / Page Down lift and lower, W A S D move the view, Q / E view down / up, R turns, C copies, Delete removes, T top view, Ctrl+Z undo. One square is 1 metre. It saves by itself.</div>
 <dialog id="box" aria-labelledby="ask"><h2 id="ask"></h2><textarea id="code" aria-label="Shop code" spellcheck="false"></textarea><p id="bad" role="alert"></p><button id="go" class="main">Load it</button> <button id="shut">Close</button></dialog>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
@@ -159,6 +159,15 @@ function aim() {
 const zoom = k => { far = clamp(far * k, 2, 120); draw(); };
 function slide(dx, dy) { const k = far * 0.94 / innerHeight, a = top ? 0 : yaw, x = -dx * k, z = -dy * k / (top ? 1 : Math.max(0.35, Math.sin(tilt)));
   look.x = clamp(look.x + Math.cos(a) * x + Math.sin(a) * z, -FAR, FAR); look.z = clamp(look.z - Math.sin(a) * x + Math.cos(a) * z, -FAR, FAR); draw(); }
+// hold W A S D to move the view, Q / E to go down / up
+const held = new Set(); let last = 0;
+function walk(now) {
+  if (!held.size) return;
+  const d = Math.min(0.05, (now - last) / 1000) * far * 0.8, on = k => held.has(k) ? d : 0, x = on('d') - on('a'), z = on('s') - on('w'), a = top ? 0 : yaw; last = now;
+  look.x = clamp(look.x + Math.cos(a) * x + Math.sin(a) * z, -FAR, FAR); look.z = clamp(look.z - Math.sin(a) * x + Math.cos(a) * z, -FAR, FAR); look.y = clamp(look.y + on('e') - on('q'), 0, 20);
+  draw(); requestAnimationFrame(walk);
+}
+addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
 const size = () => { ren.setSize(innerWidth, innerHeight, false); draw(); }; addEventListener('resize', size);
 
 /* ---------- handles on the picked piece: each has an axis (0 x, 1 y, 2 z, 3 all) and which end of it (way) ---------- */
@@ -261,7 +270,8 @@ addEventListener('keydown', e => {
   const arrow = ['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].indexOf(key);
   if (arrow >= 0) { const way = (arrow - (top ? 0 : Math.round(yaw / (Math.PI / 2))) % 4 + 8) % 4; step(way % 2 ? 0 : 2, way === 1 || way === 2 ? 1 : -1); } // arrows follow the way you look
   else if (key === 'pageup') step(1, 1); else if (key === 'pagedown') step(1, -1); else if (key === 'r') step(6, e.shiftKey ? -1 : 1);
-  else if (key === 'd') twin(); else if (key === 'delete' || key === 'backspace') remove(); else if (key === 't') setTop(); else if (TOOLS[key - 1]) setTool(TOOLS[key - 1]); else if (key === 'escape') pick(-1); else return;
+  else if (key.length === 1 && 'wasdqe'.includes(key)) { if (!held.size) { last = performance.now(); requestAnimationFrame(walk); } held.add(key); }
+  else if (key === 'c') twin(); else if (key === 'delete' || key === 'backspace') remove(); else if (key === 't') setTop(); else if (TOOLS[key - 1]) setTool(TOOLS[key - 1]); else if (key === 'escape') pick(-1); else return;
   e.preventDefault();
 });
 
