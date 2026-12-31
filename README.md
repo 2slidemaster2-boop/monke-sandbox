@@ -10,3 +10,9 @@ Want a private group? Add a room name to the end of the link, like `#bananas`, a
 ## Cube Hangout
 
 A separate game in `cubes/`: https://2slidemaster2-boop.github.io/monke-sandbox/cubes/ (laptop, PC, phone and VR in one room, with voice chat).
+
+## Howler Forest
+
+A forest with howler monkeys, arm movement and voice chat: https://2slidemaster2-boop.github.io/monke-sandbox/howler/
+
+Add a room name to the end of the link, like `#bananas`, for a private group.
