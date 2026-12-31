@@ -260,7 +260,7 @@ fur.onBeforeCompile = s => { // each tile repeats inside its own slot of the str
 export const openness = rms => THREE.MathUtils.clamp((rms - 0.015) / 0.125, 0, 1);
 console.assert(openness(0) === 0 && openness(0.01) === 0 && openness(0.05) > 0 && openness(0.05) < openness(0.1) && openness(1) === 1, 'openness is wrong');
 
-const SIZE = 0.7, HAND = 0.85, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
+const SIZE = 0.7, ARM = SIZE * 1.6, HAND = 0.85, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
 // the model's fingers point down with the palm back; controllers point forward, thumb up, palm in
 const GRIP = [1, -1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -s, 0), V(0, 0, 1), V(-s, 0, 0))));
 const a = V(), b = V(), c = V(), d = V(), e = V();
@@ -286,7 +286,7 @@ export class Howler {
       const m = at.arms[i], h = hands[i], S = a.set(s * 0.16, 0.29, 0).multiplyScalar(SIZE).applyQuaternion(O.quaternion).add(O.position);
       B[m.hand].quaternion.copy(h.q).multiply(GRIP[i]);
       const W = b.set(0, 0.075 * HAND, 0).applyQuaternion(B[m.hand].quaternion).add(h.p); B[m.hand].position.copy(W); // h.p is the palm
-      const line = c.subVectors(W, S), far = Math.max(1e-3, line.length()), k = Math.max(1, far / ((UPPER + FORE) * SIZE * 0.99)), u = UPPER * SIZE * k, f = FORE * SIZE * k;
+      const line = c.subVectors(W, S), far = Math.max(1e-3, line.length()), k = Math.max(1, far / ((UPPER + FORE) * ARM * 0.99)), u = UPPER * ARM * k, f = FORE * ARM * k; // ARM: longer than a person's reach, so elbows stay bent
       line.divideScalar(far); const along = THREE.MathUtils.clamp((u * u - f * f + far * far) / (2 * far), -u, u), out = Math.sqrt(Math.max(0, u * u - along * along));
       d.set(s * 0.7, -0.35, -0.6).applyQuaternion(O.quaternion).projectOnPlane(line).normalize(); // elbows out, down and back
       const E = d.multiplyScalar(out).addScaledVector(line, along).add(S);
