@@ -222,8 +222,8 @@ const { head, beard, chin, face } = buildHead(root);
 const jaw = group(head); jaw.add(chin);
 const arms = [1, -1].map(s => { // left, right; every piece hangs off the root so arms can stretch without shearing
   const upper = group(root), fore = group(root);
-  loft(upper, m.cream, [[0.068, 0], [0.052, 0.042], [0.02, 0.068], [-0.03, 0.072], [-0.12, 0.06], [-0.22, 0.052], [-0.29, 0.052], [-0.325, 0.034], [-0.335, 0]], 9);
-  loft(fore, m.fur, [[0.045, 0], [0.032, 0.035], [0, 0.052], [-0.08, 0.06], [-0.2, 0.05], [-0.27, 0.053], [-0.305, 0.055], [-0.325, 0.036], [-0.33, 0]], 9);
+  loft(upper, m.cream, [[0.068, 0], [0.052, 0.042], [0.02, 0.068], [-0.03, 0.072], [-0.12, 0.074], [-0.22, 0.052], [-0.29, 0.048], [-0.325, 0.034], [-0.335, 0]], 9);
+  loft(fore, m.fur, [[0.045, 0], [0.032, 0.035], [0, 0.052], [-0.08, 0.072], [-0.2, 0.048], [-0.27, 0.038], [-0.305, 0.039], [-0.325, 0.028], [-0.33, 0]], 9);
   return { upper, fore, ...buildHand(root, s) };
 });
 head.remove(face); root.updateMatrixWorld(true);
@@ -260,7 +260,7 @@ fur.onBeforeCompile = s => { // each tile repeats inside its own slot of the str
 export const openness = rms => THREE.MathUtils.clamp((rms - 0.015) / 0.125, 0, 1);
 console.assert(openness(0) === 0 && openness(0.01) === 0 && openness(0.05) > 0 && openness(0.05) < openness(0.1) && openness(1) === 1, 'openness is wrong');
 
-const SIZE = 0.7, ARM = SIZE * 2.3, HAND = 0.85, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
+const SIZE = 0.7, ARM = SIZE * 2.3, HAND = 1.05, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
 // the model's fingers point down with the palm back; controllers point forward, thumb up, palm in
 const GRIP = [1, -1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -s, 0), V(0, 0, 1), V(-s, 0, 0))));
 const a = V(), b = V(), c = V(), d = V(), e = V();
@@ -291,7 +291,7 @@ export class Howler {
       d.set(s * 0.7, -0.35, -0.6).applyQuaternion(O.quaternion).projectOnPlane(line).normalize(); // elbows out, down and back
       const E = d.multiplyScalar(out).addScaledVector(line, along).add(S);
       for (const [bone, from, end, len] of [[B[m.upper], S, E, u / UPPER], [B[m.fore], E, W, f / FORE]]) {
-        bone.position.copy(from); bone.quaternion.setFromUnitVectors(DOWN, e.subVectors(end, from).normalize()); bone.scale.set(0.8, len, 0.8);
+        bone.position.copy(from); bone.quaternion.setFromUnitVectors(DOWN, e.subVectors(end, from).normalize()); bone.scale.set(1.3, len, 1.3);
       }
       setCurl(m.digits.map(d => d.map(n => B[n])), s, h.curl);
     });
