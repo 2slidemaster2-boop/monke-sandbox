@@ -44,7 +44,7 @@ a{color:#e8b13f}
 import * as T from '../cubes/three.module.min.js';
 import { World, Player, distance } from './loco.js';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js';
-import { Howler, openness } from './howler.js';
+import { Howler, openness } from './howler.js?v=2'; // bump v when howler.js changes, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
