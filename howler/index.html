@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Howler Forest</title><link rel="icon" href="data:,">
+<!-- The pictures in signs/ were drawn with "Gorilla tag font" by Khristianw, https://fontstruct.com/fontstructions/show/2322110
+     (FontStruct Non-Commercial licence). Pictures only: the font itself must never be added to this site. -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:#a9c4b4;font:16px/1.45 system-ui,sans-serif;color:#f1ead9}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#menu{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;padding:16px}
+#card{width:min(400px,100%);padding:22px;border-radius:10px;background:#1a2521f2}
+h1{margin:0 0 12px;line-height:0}
+h1 img{width:100%;height:auto}
+p{margin:8px 0}
+.dim{color:#b9c9b4;font-size:14px}
+input{width:100%;padding:10px;border:0;border-radius:6px;font:inherit;background:#33463e;color:inherit}
+button{width:100%;margin-top:8px;padding:12px;border:0;border-radius:6px;background:#33463e;color:inherit;font:inherit;cursor:pointer}
+button img{display:block;margin:auto;height:18px;max-width:100%;object-fit:contain}
+button:hover{background:#41594e}
+button.main{background:#e8b13f}
+button.main img{filter:brightness(.12)}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+a{color:#e8b13f}
+[hidden]{display:none!important}
+#hud{position:fixed;left:12px;top:12px;padding:6px 10px;border-radius:6px;background:#1a2521cc;font-size:14px;display:flex;align-items:center;gap:10px}
+#hud img,#say img{display:block;height:14px}
+#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffc}
+#say{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:10px 14px;border-radius:6px;background:#1a2521e6}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="hud" hidden><span id="who"></span><span id="state"></span></div><div id="dot" hidden></div><div id="say" role="status" hidden></div>
+<div id="menu"><div id="card">
+<h1><img src="signs/howler-forest.png" alt="Howler Forest"></h1>
+<p class="dim">Room: <b id="room"></b>. Add #name to the link for a private room.</p>
+<label>Your name<input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+<button id="vr" class="main" hidden><img src="signs/play-in-vr.png" alt="Play in VR"></button>
+<button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
+<button id="mic"></button>
+<p id="net" class="dim" role="status">Loading</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, right stick turns, X mutes.<br>Keyboard: WASD walk, Space jump, hold a mouse button to reach with that hand, M mutes, V shows your howler, Esc for this menu.</p>
+<p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
+</div></div>
+<script src="../cubes/peerjs.min.js"></script>
+<script type="module">
+import * as T from '../cubes/three.module.min.js';
+import { World, Player } from './loco.js';
+import { shapes, leaves, tufts, SPAWN, EDGE } from './forest.js';
+import { Howler, openness } from './howler.js';
+import { directRoom } from './room.js';
+
+const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
+const clamp = T.MathUtils.clamp, near = (dt, k) => 1 - Math.exp(-k * dt), SKY = '#a9c4b4';
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) { return null; } };
+
+/* ---------- drawing the forest ---------- */
+const ren = new T.WebGLRenderer({ canvas: $('c'), antialias: true });
+ren.setPixelRatio(Math.min(devicePixelRatio, 2)); ren.xr.enabled = true; ren.xr.setFoveation(1);
+const sc = new T.Scene(), view = new T.PerspectiveCamera(75, 1, 0.05, 200), rig = new T.Group(); rig.add(view); sc.add(rig);
+sc.fog = new T.Fog(SKY, 14, 75);
+// three r159 gives fog the wrong shade inside a headset, so the fog mixes in the finished colour itself
+T.ShaderChunk.fog_fragment = `#ifdef USE_FOG\n float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(${[1, 3, 5].map(i => (parseInt(SKY.slice(i, i + 2), 16) / 255).toFixed(4))}),fogFactor);\n#endif`;
+sc.add(new T.HemisphereLight('#e9f4ff', '#5d5a3c', 1.9)); const sun = new T.DirectionalLight('#ffe9c0', 2.3); sun.position.set(6, 12, 5); sc.add(sun);
+
+let seed = 99; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+function texture(w, h, paint) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'));
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; t.minFilter = T.NearestMipmapLinearFilter; return t;
+}
+const speckle = (base, dots, n, tall = 1) => texture(32, 32, g => {
+  g.fillStyle = base; g.fillRect(0, 0, 32, 32);
+  for (let i = 0; i < n; i++) { g.fillStyle = dots[rnd() * dots.length | 0]; const x = rnd() * 32 | 0, y = rnd() * 32 | 0, h = 1 + rnd() * tall | 0; g.fillRect(x, y, 1, h); g.fillRect(x, y - 32, 1, h); }
+});
+const TEX = {
+  bark: speckle('#7a5a3d', ['#5d432c', '#664a31', '#8b6a49', '#94744f'], 110, 14),
+  grass: speckle('#6d9440', ['#5d8436', '#7ba34a', '#86ac52', '#648a3a'], 260, 3),
+  rock: speckle('#8b8d86', ['#7b7d77', '#989a92', '#74766f', '#a2a49b'], 200),
+  cliff: speckle('#7d7a70', ['#6b685f', '#8b887d', '#625f57', '#747f5c'], 170, 2),
+  leaf: speckle('#4c8038', ['#3d6c2d', '#5b9242', '#69a04a', '#437533'], 240, 2),
+  wood: texture(32, 32, g => { for (let i = 0; i < 4; i++) {
+    g.fillStyle = ['#a67c4c', '#9b7245', '#b0865a', '#a0774a'][i]; g.fillRect(0, i * 8, 32, 8); g.fillStyle = '#6e4f2e'; g.fillRect(0, i * 8, 32, 1); g.fillRect(rnd() * 32 | 0, i * 8, 1, 8);
+    g.fillStyle = '#8d673c'; for (let j = 0; j < 4; j++) g.fillRect(rnd() * 28 | 0, i * 8 + 2 + rnd() * 5 | 0, 4, 1);
+  } }),
+};
+// instances are stretched unit shapes: repeat the texture by real size, in whole tiles so it wraps
+const stretch = (map, perMetre) => {
+  const m = new T.MeshLambertMaterial({ map, flatShading: true });
+  m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+    vec3 z = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)), an = abs(normal);
+    vMapUv = uv * max(vec2(1.), floor((an.y > .7 ? z.xz : an.x > .7 ? z.zy : z.xy) * ${perMetre.toFixed(2)} + .5));`); };
+  m.customProgramCacheKey = () => 'stretch' + perMetre; return m;
+};
+const M = V(), UP = V(0, 1, 0), mat = new T.Matrix4(), tint = new T.Color();
+function instances(geo, material, list, wobble = 0.12) { // list of [position, quaternion, scale]
+  const m = new T.InstancedMesh(geo, material, list.length);
+  list.forEach(([p, q, s], i) => { m.setMatrixAt(i, mat.compose(p, q, s)); m.setColorAt(i, tint.setScalar(1 - rnd() * wobble * 2)); });
+  m.computeBoundingSphere(); sc.add(m);
+}
+const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFromAxisAngle(UP, rnd() * 6.28);
+{
+  const along = s => Q().setFromUnitVectors(UP, V().subVectors(s.b, s.a).normalize()), bark = of('bark'), barkMat = stretch(TEX.bark, 5);
+  instances(new T.CylinderGeometry(1, 1, 1, 10, 1, true), barkMat, bark.map(s => [s.p, along(s), V(s.r * 1.02, s.a.distanceTo(s.b), s.r * 1.02)]));
+  instances(new T.SphereGeometry(1, 8, 5), barkMat, bark.filter(s => s.r < 0.45).flatMap(s => [s.a, s.b].map(p => [p, along(s), V(s.r, s.r, s.r)])));
+  instances(new T.DodecahedronGeometry(1.06, 1), stretch(TEX.rock, 2), of('rock').map(s => [s.p, spin(), V(s.r, s.r, s.r)]));
+  const cube = new T.BoxGeometry(2, 2, 2);
+  instances(cube, stretch(TEX.wood, 2), of('wood').map(s => [s.p, s.q, s.half]), 0.06);
+  instances(cube, stretch(TEX.cliff, 1), of('cliff').map(s => [s.p, s.q, s.half]));
+  const lawn = new T.MeshLambertMaterial({ map: TEX.grass }), ground = new T.PlaneGeometry(200, 200), uv = ground.attributes.uv; ground.rotateX(-Math.PI / 2);
+  for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 120, uv.getY(i) * 120);
+  sc.add(new T.Mesh(ground, lawn));
+  for (const s of of('hill')) { // only the cap that sticks out
+    const g = new T.SphereGeometry(s.r, 28, 8, 0, Math.PI * 2, 0, Math.acos(clamp(-s.p.y / s.r, -1, 1)) + 0.03), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) * 0.6, p.getZ(i) * 0.6);
+    const m = new T.Mesh(g, lawn); m.position.copy(s.p); sc.add(m);
+  }
+  instances(new T.IcosahedronGeometry(1, 1), stretch(TEX.leaf, 1.3), leaves.map(l => [l.p, spin(), l.s]), 0.2);
+  const blade = texture(16, 16, g => { g.fillStyle = '#6f9a42'; for (let x = 1; x < 15; x += 2) { const h = 6 + rnd() * 10 | 0; g.fillRect(x, 16 - h, 1 + (x & 1), h); } });
+  const grass = new T.PlaneGeometry(1, 1); grass.translate(0, 0.5, 0); for (let i = 0; i < 4; i++) grass.attributes.normal.setXYZ(i, 0, 1, 0);
+  instances(grass, new T.MeshBasicMaterial({ map: blade, alphaTest: 0.5, side: T.DoubleSide }), tufts.flatMap(t => [0, 1.57].map(a => [t.p, Q().setFromAxisAngle(UP, t.a + a), V(t.s, t.s, t.s)])));
+}
+const sky = new T.Mesh(new T.SphereGeometry(150, 12, 8), new T.MeshBasicMaterial({ fog: false, side: T.BackSide, depthWrite: false, map: texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#5f9ec4'); k.addColorStop(0.46, SKY); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }) }));
+sky.renderOrder = -1; sc.add(sky);
+
+/* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
+const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
+await Promise.all(Object.values(SIGNS).map(i => i.decode().catch(() => {}))); // a missing picture falls back to its words
+const sign = (el, t) => { if (el.dataset.t !== t) { el.dataset.t = t; el.replaceChildren(SIGNS[t].cloneNode()); } };
+function label(sprite, text, height) { // text that also works inside a headset
+  if (sprite.text === text) return; sprite.text = text; if (sprite.material.map) sprite.material.map.dispose();
+  const c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 40px system-ui,sans-serif', pic = SIGNS[text] && SIGNS[text].naturalWidth ? SIGNS[text] : null; g.font = font;
+  const w = pic ? pic.naturalWidth * 36 / pic.naturalHeight : Math.min(960, g.measureText(text).width); c.width = w + 32; c.height = 60;
+  g.fillStyle = '#1a2521dd'; g.fillRect(0, 0, c.width, 60); g.font = font; g.fillStyle = '#f1ead9'; g.textBaseline = 'middle';
+  if (pic) g.drawImage(pic, 16, 12, w, 36); else g.fillText(text, 16, 32, w);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; sprite.material.map = t; sprite.material.needsUpdate = true; sprite.scale.set(height * c.width / 60, height, 1);
+}
+const sprite = (over = false) => { const s = new T.Sprite(new T.SpriteMaterial({ fog: false, transparent: true, depthTest: !over })); if (over) s.renderOrder = 9; sc.add(s); return s; };
+const note = sprite(true), micTag = sprite(true); let sayT = 0; note.visible = micTag.visible = false;
+function say(t) { sayT = 1.5 + t.split(' ').length / 2.3; sign($('say'), t); $('say').hidden = VR.on; label(note, t, 0.07); }
+
+/* ---------- me ---------- */
+const P = new Player(new World(shapes)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false };
+const spot = () => ({ p: V(), q: Q(), curl: [0, 0, 0], want: [0, 0, 0] });
+const hands = [0, 1].map(() => ({ ...spot(), rq: Q(), src: null, hit: false }));
+const me = new Howler(sc), keys = {}; let pitch = 0, playing = false, started = false, third = false;
+P.headL.set(0, 1, 0); P.spawn(SPAWN, 0);
+
+function buzz(h, a, ms) { const g = h.src && h.src.gamepad, p = g && g.hapticActuators && g.hapticActuators[0]; if (p && p.pulse) p.pulse(a, ms); }
+function thud(loud) { // a soft pat when a hand lands
+  if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
+  s.buffer = hiss; f.type = 'lowpass'; f.frequency.value = 500; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(mix); s.start(t, Math.random() * 0.3, 0.1);
+}
+function flat(dt) {
+  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), tilt = Q().setFromAxisAngle(V(1, 0, 0), pitch);
+  P.headL.set(0, 1, 0);
+  if (playing) {
+    const want = V(r, 0, -f).normalize().multiplyScalar(3.5).applyQuaternion(P.q), k = near(dt, P.grounded ? 14 : 2);
+    if (f || r) { P.vel.x += (want.x - P.vel.x) * k; P.vel.z += (want.z - P.vel.z) * k; }
+    if (keys.Space && P.grounded) P.vel.y = 5;
+  }
+  hands.forEach((h, i) => {
+    const s = i ? 1 : -1, reach = playing && keys['mouse' + i], to = reach ? V(s * 0.16, -0.1, -0.85).applyQuaternion(tilt) : V(s * 0.24, -0.3, -0.08);
+    P.handL[i].lerp(to.add(P.headL), near(dt, 14)); h.rq.setFromAxisAngle(V(1, 0, 0), reach ? pitch : -0.9); h.want = reach ? [0.2, 0.1, 0.1] : [0.3, 0.4, 0.4]; h.src = null;
+  });
+  P.step(dt); HQ.copy(P.q).multiply(tilt);
+}
+function vr(dt, fr) {
+  const ref = ren.xr.getReferenceSpace(), eye = ref && fr.getViewerPose(ref); if (!eye) return;
+  P.headL.copy(eye.transform.position); const seen = [false, false]; let stick = 0, mute = false;
+  for (const s of fr.session.inputSources) {
+    const i = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (i < 0 || !s.gamepad) continue;
+    const aim = fr.getPose(s.targetRaySpace, ref), grip = s.gripSpace && fr.getPose(s.gripSpace, ref) || aim; if (!aim) continue;
+    const h = hands[i], b = s.gamepad.buttons, on = n => b[n] ? b[n].value || 0 : 0, thumb = [3, 4, 5].some(n => b[n] && (b[n].touched || b[n].pressed));
+    seen[i] = true; h.src = s; P.handL[i].copy(grip.transform.position); h.rq.copy(aim.transform.orientation); h.want = [thumb ? 1 : 0, on(0), on(1)];
+    if (i) stick = s.gamepad.axes[2] || 0; else mute = !!(b[4] && b[4].pressed);
+  }
+  seen.forEach((ok, i) => { if (!ok) { P.handL[i].set(i ? 0.2 : -0.2, -0.25, 0).add(P.headL); hands[i].src = null; hands[i].want = [0, 0, 0]; } });
+  if (!VR.init) { VR.init = true; const f = V(0, 0, -1).applyQuaternion(eye.transform.orientation); P.spawn(HD.clone(), P.yaw - Math.atan2(-f.x, -f.z)); }
+  if (Math.abs(stick) < 0.4) VR.turned = false; else if (Math.abs(stick) > 0.7 && !VR.turned) { VR.turned = true; P.turn(-Math.sign(stick) * Math.PI / 4); }
+  if (mute && !VR.btn) micToggle(); VR.btn = mute;
+  P.step(dt); HQ.copy(P.q).multiply(eye.transform.orientation);
+}
+function move(dt, fr) {
+  if (VR.on) { if (fr) vr(dt, fr); } else flat(dt);
+  // off the map or somehow lost: back to the clearing
+  if (!(Math.hypot(HD.x, HD.z) < EDGE + 9 && HD.y > -1 && HD.y < 80)) P.spawn(SPAWN, P.yaw);
+  hands.forEach((h, i) => {
+    h.p.copy(P.hands[i]); h.q.copy(P.q).multiply(h.rq); h.curl.forEach((c, n) => { h.curl[n] = T.MathUtils.damp(c, h.want[n], 16, dt); });
+    if (P.touching[i] && !h.hit && started) { const v = P.avg.length(); thud(Math.min(0.5, 0.08 + v * 0.07)); buzz(h, Math.min(1, 0.2 + v * 0.1), 30); } h.hit = P.touching[i];
+  });
+  rig.position.copy(P.pos); rig.quaternion.copy(P.q);
+  if (!VR.on) {
+    view.position.copy(P.headL); view.rotation.set(pitch, 0, 0);
+    if (!started) { view.position.add(V(0.9, 0.1, -1.6)); view.rotation.set(-0.05, 2.75, 0); } // the menu looks at your howler
+    else if (third) view.position.add(V(0.5, 0.35, 1.9).applyAxisAngle(V(1, 0, 0), pitch));
+  }
+  me.firstPerson(VR.on || started && !third); me.pose(HD, HQ, hands, VO.mouth, dt);
+}
+
+/* ---------- friends: everything that arrives is checked before use ---------- */
+const ME = Math.random().toString(36).slice(2, 12).padEnd(8, '0'), peers = new Map(); let room = null, code = '', netT = 0, sent = {};
+const num = (x, lo, hi) => Number.isFinite(x) ? clamp(x, lo, hi) : 0, pk = (p, q) => [p.x, p.y, p.z, q.x, q.y, q.z, q.w].map(x => Math.round(x * 1000));
+const clean = s => s.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'lobby', hash = () => { try { return clean(decodeURIComponent(location.hash.slice(1))); } catch (e) { return 'lobby'; } };
+const SIZE = 28; // head 7, left hand 7, right hand 7, six finger curls, mouth
+function decode(a, A) {
+  const get = (i, o, from) => {
+    o.p.set(...[0, 1, 2].map(k => num(a[i + k], -2e5, 2e5) / 1000)); if (from) o.p.sub(from).clampLength(0, 2).add(from); // no arms across the map
+    o.q.set(...[3, 4, 5, 6].map(k => num(a[i + k], -1000, 1000))); if (o.q.lengthSq()) o.q.normalize(); else o.q.identity();
+  };
+  get(0, A.to.head); [0, 1].forEach(i => { get(7 + i * 7, A.to.hands[i], A.to.head.p); A.to.hands[i].want = [0, 1, 2].map(k => num(a[21 + i * 3 + k], 0, 10) / 10); }); A.mouth = num(a[27], 0, 10) / 10;
+}
+const three = () => ({ head: spot(), hands: [spot(), spot()] });
+function net(dt) {
+  if (!room) return; const seen = new Set();
+  for (const o of room.peers()) {
+    const { a, m } = o.presence; if (o.sameTab || !Array.isArray(a) || a.length !== SIZE) continue; seen.add(o.peer); let A = peers.get(o.peer);
+    if (!A) peers.set(o.peer, A = { body: new Howler(sc), tag: sprite(), at: three(), to: three(), raw: null, fresh: true, mouth: 0 });
+    if (A.raw !== a) { A.raw = a; decode(a, A); if (A.to.head.p.distanceTo(A.at.head.p) > 4) A.fresh = true; }
+    A.call = Array.isArray(m) && typeof m[0] === 'string' ? m[0].slice(0, 64) : ''; label(A.tag, Array.isArray(m) && typeof m[1] === 'string' && m[1].slice(0, 14) || 'Howler', 0.09);
+  }
+  for (const [k, A] of peers) if (!seen.has(k)) { A.body.dispose(); A.tag.removeFromParent(); A.tag.material.map.dispose(); A.tag.material.dispose(); peers.delete(k); }
+  for (const A of peers.values()) {
+    const k = A.fresh ? 1 : near(dt, 18); A.fresh = false;
+    [[A.at.head, A.to.head], ...A.at.hands.map((h, i) => [h, A.to.hands[i]])].forEach(([h, t]) => { h.p.lerp(t.p, k); h.q.slerp(t.q, k); h.curl.forEach((c, n) => { h.curl[n] += (t.want[n] - c) * k; }); });
+    A.body.pose(A.at.head.p, A.at.head.q, A.at.hands, A.mouth, dt); A.tag.position.copy(A.at.head.p).y += 0.32;
+  }
+  const n = peers.size + 1, t = !room.connected() ? room.why || 'Connecting' : n === 1 ? 'Just you in ' + code : n + ' howlers in ' + code; for (const e of [$('net'), $('who')]) if (e.textContent !== t) e.textContent = t;
+  if ((netT -= dt) > 0) return; netT = 0.045; const pr = room.getPeer();
+  const mine = { a: [...pk(HD, HQ), ...hands.flatMap(h => pk(h.p, h.q)), ...hands.flatMap(h => h.curl.map(c => Math.round(c * 10))), Math.round(VO.mouth * 10)], m: [pr ? pr.id : '', myName()] }, patch = {};
+  for (const k in mine) { const s = JSON.stringify(mine[k]); if (sent[k] !== s) { sent[k] = s; patch[k] = mine[k]; } }
+  if (Object.keys(patch).length) room.presence(patch);
+}
+const myName = () => $('name').value.trim().slice(0, 14) || 'Howler';
+function enter() {
+  const c = hash(); $('room').textContent = c; if (!started || c === code && room) return;
+  if (room) room.quit(); code = c; sent = {}; room = window.Peer ? directRoom(c, ME) : null; if (!room) $('net').textContent = $('who').textContent = 'Multiplayer could not load, playing alone';
+}
+
+/* ---------- voice chat, same approach as cubes/ ---------- */
+let ac = null, mix = null, hiss = null;
+function audio() {
+  if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); mix = ac.createDynamicsCompressor(); mix.connect(ac.destination);
+  hiss = ac.createBuffer(1, ac.sampleRate / 2, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+const VO = { stream: null, an: null, busy: false, mute: false, peer: null, calls: new Map(), inn: new Map(), t: 0, mouth: 0, buf: new Float32Array(1024) };
+const micText = () => VO.stream ? VO.mute ? 'Muted' : 'Mic on' : 'Mic off';
+const micSay = () => { sign($('mic'), VO.stream ? VO.mute ? 'Muted, press to unmute' : 'Mic on, press to mute' : 'Turn on voice chat'); sign($('state'), micText()); label(micTag, micText(), 0.025); };
+async function micToggle() { // the only place that asks for the microphone, and only ever from a button press
+  if (VO.busy) return; audio();
+  if (VO.stream) { VO.mute = !VO.mute; VO.stream.getAudioTracks().forEach(t => { t.enabled = !VO.mute; }); say(micText()); return micSay(); }
+  VO.busy = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    VO.an = ac.createAnalyser(); VO.an.fftSize = 1024; ac.createMediaStreamSource(s).connect(VO.an); VO.stream = s; VO.t = 0; say('Mic on');
+    s.getAudioTracks()[0].onended = () => { VO.stream = VO.an = null; VO.mute = false; for (const c of VO.calls.values()) c.close(); VO.calls.clear(); micSay(); };
+  } catch (e) { say('No microphone found'); }
+  VO.busy = false; micSay();
+}
+function drop(id) { const q = VO.inn.get(id); if (!q) return; VO.inn.delete(id); q.src.disconnect(); q.g.disconnect(); q.pan.disconnect(); q.el.srcObject = null; }
+function attach(id, st) { // the muted element keeps Chromium pulling the remote stream
+  audio(); drop(id); const el = new Audio(); el.muted = true; el.srcObject = st; el.play().catch(() => {});
+  const src = ac.createMediaStreamSource(st), g = ac.createGain(), pan = ac.createStereoPanner(); g.gain.value = 0; src.connect(g); g.connect(pan); pan.connect(mix); VO.inn.set(id, { el, src, g, pan });
+}
+function voice(dt) {
+  let loud = 0; if (VO.an && !VO.mute) { VO.an.getFloatTimeDomainData(VO.buf); for (const v of VO.buf) loud += v * v; loud = Math.sqrt(loud / VO.buf.length); }
+  const open = openness(loud); VO.mouth = T.MathUtils.damp(VO.mouth, open, open > VO.mouth ? 30 : 14, dt);
+  if (!room || !ac) return; const pr = room.getPeer();
+  if (pr !== VO.peer) {
+    VO.peer = pr; for (const c of VO.calls.values()) c.close(); VO.calls.clear(); for (const k of [...VO.inn.keys()]) drop(k);
+    if (pr) pr.on('call', c => { if (VO.inn.size >= 15) return c.close(); c.answer(); c.on('stream', s => attach(c.peer, s)); c.on('close', () => drop(c.peer)); c.on('error', () => drop(c.peer)); });
+  }
+  if ((VO.t -= dt) < 0) {
+    VO.t = 1.2; const here = new Set([...peers.values()].map(A => A.call).filter(Boolean));
+    if (VO.stream && pr) for (const id of here) if (!VO.calls.has(id)) { const c = pr.call(id, VO.stream); if (!c) continue; VO.calls.set(id, c); const off = () => { if (VO.calls.get(id) === c) VO.calls.delete(id); }; c.on('close', off); c.on('error', off); }
+    for (const [id, c] of VO.calls) if (!here.has(id)) { VO.calls.delete(id); c.close(); }
+    for (const id of [...VO.inn.keys()]) if (!here.has(id)) drop(id);
+  }
+  for (const A of peers.values()) { // quieter with distance, and from the side they are on
+    const q = VO.inn.get(A.call); if (!q) continue; const d = M.copy(A.at.head.p).sub(HD), l = d.length();
+    q.pan.pan.value = clamp(d.dot(V(1, 0, 0).applyQuaternion(HQ)) / Math.max(l, 1) * 0.8, -1, 1); q.g.gain.setTargetAtTime(1.6 * Math.max(0.1, 1 / (1 + l * l * 0.02)), ac.currentTime, 0.05);
+  }
+}
+
+/* ---------- menu and keys ---------- */
+$('name').value = store('howler-name') || 'Howler ' + (10 + Math.random() * 89 | 0); $('net').textContent = 'Ready'; enter(); micSay(); addEventListener('hashchange', enter);
+function begin() { store('howler-name', myName()); audio(); started = true; enter(); }
+function menu(open) { playing = !open; $('menu').hidden = !open; $('dot').hidden = $('hud').hidden = open; if (open) for (const k in keys) keys[k] = false; }
+$('play').onclick = () => { begin(); menu(false); const p = $('c').requestPointerLock(); if (p) p.catch(() => {}); };
+$('mic').onclick = micToggle;
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !VR.on) menu(true); });
+addEventListener('keydown', e => {
+  if (!playing || e.ctrlKey || e.metaKey) return; if (e.code === 'Escape') return menu(true); if (e.code === 'Space') e.preventDefault(); if (e.repeat) return;
+  keys[e.code] = true; if (e.code === 'KeyM') micToggle(); if (e.code === 'KeyV') third = !third;
+});
+addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+const button = e => e.button === 2 ? 'mouse1' : 'mouse0';
+addEventListener('mousedown', e => { if (playing) keys[button(e)] = true; }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointermove', e => { if (!playing || !document.pointerLockElement) return; P.setYaw(P.yaw - e.movementX * 0.0025); pitch = clamp(pitch - e.movementY * 0.0025, -1.5, 1.5); });
+if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { $('vr').hidden = !ok; if (ok) $('play').className = ''; }).catch(() => {});
+$('vr').onclick = async () => {
+  $('vr').disabled = true; let s = null;
+  try {
+    begin(); s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }); let space = 'local-floor'; try { await s.requestReferenceSpace(space); } catch (e) { space = 'local'; }
+    s.addEventListener('end', () => { VR.on = false; const at = HD.clone(); P.headL.set(0, 1, 0); P.spawn(at, P.yaw); pitch = 0; micTag.visible = note.visible = false; menu(true); size(); });
+    ren.xr.setReferenceSpaceType(space); await ren.xr.setSession(s); VR.init = false; VR.on = true; menu(false); $('dot').hidden = true; say('Push off with your hands');
+  } catch (e) { if (s) s.end().catch(() => {}); $('net').textContent = 'VR did not start: ' + e.message; }
+  $('vr').disabled = false;
+};
+function size() { if (ren.xr.isPresenting) return; ren.setSize(innerWidth, innerHeight, false); view.aspect = innerWidth / innerHeight; view.updateProjectionMatrix(); } addEventListener('resize', size); size();
+
+/* ---------- loop ---------- */
+function frame(dt, fr) {
+  move(dt, fr); net(dt); voice(dt); sky.position.copy(HD);
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
+  note.visible = VR.on && sayT > 0; micTag.visible = VR.on;
+  if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; }
+  ren.render(sc, view);
+}
+let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
+window.howlerGame = { P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+</script></body></html>

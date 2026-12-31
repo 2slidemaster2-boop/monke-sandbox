@@ -1,0 +1,260 @@
+/* Arm-only locomotion, ported to JavaScript from GorillaLocomotion (Player.cs and the numbers in its Gorilla Rig prefab)
+   https://github.com/Another-Axiom/GorillaLocomotion
+
+MIT License
+
+Copyright (c) 2021 Another-Axiom
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. */
+import { Vector3, Quaternion } from '../cubes/three.module.min.js';
+
+export const TUNE = {
+  history: 8, maxArm: 1.5, unstick: 1, velocityLimit: 0.4, maxJump: 6.5, jumpMul: 1.1,
+  handR: 0.05, slide: 0.03, precision: 0.995,  // all of the above are the prefab's values
+  headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
+  gravity: 9.8, friction: 0.6,                 // Unity's defaults
+};
+const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ID = new Quaternion();
+
+/* ---------- the solid world: ground at y = 0 plus spheres, capsules and boxes ----------
+   Stands in for PhysX. Like Unity's casts, a shape the sphere already touches at the start is ignored. */
+export const ball = (p, r) => ({ kind: 'ball', p, r, reach: r });
+export const capsule = (a, b, r) => ({ kind: 'capsule', a, b, r, p: a.clone().lerp(b, 0.5), reach: a.distanceTo(b) / 2 + r });
+export const box = (p, half, q = ID) => ({ kind: 'box', p, half, q, inv: q.clone().invert(), reach: half.length() });
+const GROUND = { kind: 'ground' };
+
+function segPoint(p, a, b, out) {
+  out.subVectors(b, a);
+  const t = ((p.x - a.x) * out.x + (p.y - a.y) * out.y + (p.z - a.z) * out.z) / out.lengthSq();
+  return out.multiplyScalar(Math.min(1, Math.max(0, t))).add(a);
+}
+// signed distance from p to a shape, n becomes the way out
+const _s = V(), _l = V();
+export function distance(s, p, n) {
+  if (s.kind === 'ground') { n.copy(UP); return p.y; }
+  if (s.kind === 'box') {
+    _l.copy(p).sub(s.p).applyQuaternion(s.inv);
+    const h = s.half; n.set(Math.min(h.x, Math.max(-h.x, _l.x)), Math.min(h.y, Math.max(-h.y, _l.y)), Math.min(h.z, Math.max(-h.z, _l.z)));
+    let d = n.distanceTo(_l);
+    if (d > 1e-9) n.subVectors(_l, n).divideScalar(d);
+    else {
+      const k = ['x', 'y', 'z'].reduce((m, i) => h[i] - Math.abs(_l[i]) < h[m] - Math.abs(_l[m]) ? i : m, 'x');
+      d = Math.abs(_l[k]) - h[k]; n.set(0, 0, 0)[k] = Math.sign(_l[k]) || 1;
+    }
+    n.applyQuaternion(s.q); return d;
+  }
+  n.subVectors(p, s.kind === 'ball' ? s.p : segPoint(p, s.a, s.b, _s));
+  const d = n.length();
+  if (d > 1e-9) n.divideScalar(d); else n.copy(UP);
+  return d - s.r;
+}
+
+// how far along the unit ray (o, u) each shape grown by r is met, Infinity for a miss
+function hitBall(o, u, c, r) {
+  const x = o.x - c.x, y = o.y - c.y, z = o.z - c.z, b = x * u.x + y * u.y + z * u.z, h = b * b - (x * x + y * y + z * z - r * r);
+  if (h < 0) return Infinity;
+  const t = -b - Math.sqrt(h); return t >= 0 ? t : Infinity;
+}
+function hitCapsule(o, u, a, b, r) {
+  const bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z, ox = o.x - a.x, oy = o.y - a.y, oz = o.z - a.z;
+  const bb = bx * bx + by * by + bz * bz, bu = bx * u.x + by * u.y + bz * u.z, bo = bx * ox + by * oy + bz * oz;
+  const uo = u.x * ox + u.y * oy + u.z * oz, A = bb - bu * bu;
+  if (A > 1e-9 * bb) {
+    const B = bb * uo - bo * bu, h = B * B - A * (bb * (ox * ox + oy * oy + oz * oz) - bo * bo - r * r * bb);
+    if (h < 0) return Infinity;
+    const t = (-B - Math.sqrt(h)) / A, y = bo + t * bu;
+    if (y > 0 && y < bb) return t >= 0 ? t : Infinity;
+  }
+  return Math.min(hitBall(o, u, a, r), hitBall(o, u, b, r));
+}
+function hitSlab(o, u, x, y, z) {
+  let lo = 0, hi = Infinity;
+  for (const [p, d, h] of [[o.x, u.x, x], [o.y, u.y, y], [o.z, u.z, z]]) {
+    if (Math.abs(d) < 1e-12) { if (Math.abs(p) > h) return Infinity; continue; }
+    const m = -p / d, k = h / Math.abs(d); lo = Math.max(lo, m - k); hi = Math.min(hi, m + k);
+  }
+  return lo <= hi ? lo : Infinity;
+}
+const _o = V(), _u = V(), _e = V(), _f = V();
+function hitBox(o, u, s, r) {
+  _o.copy(o).sub(s.p).applyQuaternion(s.inv); _u.copy(u).applyQuaternion(s.inv);
+  const { x, y, z } = s.half;
+  if (hitSlab(_o, _u, x + r, y + r, z + r) === Infinity) return Infinity;
+  let t = Math.min(hitSlab(_o, _u, x + r, y, z), hitSlab(_o, _u, x, y + r, z), hitSlab(_o, _u, x, y, z + r));
+  if (r) for (const i of [1, -1]) for (const j of [1, -1]) {
+    t = Math.min(t, hitCapsule(_o, _u, _e.set(-x, i * y, j * z), _f.set(x, i * y, j * z), r),
+      hitCapsule(_o, _u, _e.set(i * x, -y, j * z), _f.set(i * x, y, j * z), r),
+      hitCapsule(_o, _u, _e.set(i * x, j * y, -z), _f.set(i * x, j * y, z), r));
+  }
+  return t;
+}
+
+export class World {
+  constructor(shapes) { this.shapes = shapes; this.near = shapes; }
+  // one pass per frame, so the many casts only look at what is within reach
+  focus(p, r = 6) { this.near = this.shapes.filter(s => s.p.distanceToSquared(p) < (s.reach + r) ** 2); }
+  // Unity's Physics.SphereCast (r = 0 is Physics.Raycast). Returns { distance, point, normal } or null.
+  cast(o, r, dir, max) {
+    const len = dir.length(); if (!(len > 0)) return null;
+    const u = V().copy(dir).divideScalar(len), n = V(); let best = max, who = null;
+    if (u.y < 0 && o.y > r && (o.y - r) / -u.y <= best) { best = (o.y - r) / -u.y; who = GROUND; }
+    for (const s of this.near) {
+      const x = s.p.x - o.x, y = s.p.y - o.y, z = s.p.z - o.z, R = s.reach + r, along = x * u.x + y * u.y + z * u.z;
+      if (along < -R || along > best + R || x * x + y * y + z * z - along * along > R * R || distance(s, o, n) <= r) continue;
+      const t = s.kind === 'ball' ? hitBall(o, u, s.p, r + s.r) : s.kind === 'capsule' ? hitCapsule(o, u, s.a, s.b, r + s.r) : hitBox(o, u, s, r);
+      if (t <= best) { best = t; who = s; }
+    }
+    if (!who) return null;
+    const c = V().copy(o).addScaledVector(u, best), d = distance(who, c, n);
+    return { distance: best, point: c.addScaledVector(n, -d), normal: n };
+  }
+}
+
+/* ---------- the player ---------- */
+export class Player {
+  constructor(world) {
+    this.world = world;
+    this.pos = V(); this.yaw = 0; this.q = new Quaternion();       // the rig (play space)
+    this.headL = V(); this.handL = [V(), V()];                     // tracked positions inside the rig, [left, right]
+    this.vel = V(); this.head = V(); this.lastHead = V(); this.hands = [V(), V()];
+    this.touching = [false, false]; this.grounded = false;
+    this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
+  }
+  toWorld(l, out = V()) { return out.copy(l).applyQuaternion(this.q).add(this.pos); }
+  setYaw(a) { this.yaw = a; this.q.setFromAxisAngle(UP, a); }
+  // hands restart at the head, so their next sweep can never begin inside something
+  resetHands() { this.hands.forEach(h => h.copy(this.lastHead)); this.touching = [false, false]; }
+  spawn(p, yaw = 0) {
+    this.setYaw(yaw); this.pos.set(0, 0, 0); this.pos.subVectors(p, this.toWorld(this.headL));
+    this.head.copy(p); this.lastHead.copy(p); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0);
+    this.avg.set(0, 0, 0); this.past.forEach(v => v.set(0, 0, 0)); this.resetHands();
+  }
+  // Player.Turn, but for snap turns: the rig swinging round the head is not counted as speed, and hands let go
+  turn(a) {
+    this.toWorld(this.headL, this.head); const q = new Quaternion().setFromAxisAngle(UP, a), before = this.pos.clone();
+    this.pos.sub(this.head).applyQuaternion(q).add(this.head); this.lastPos.add(this.pos).sub(before); this.setYaw(this.yaw + a);
+    for (const v of [this.vel, this.avg, ...this.past]) v.applyQuaternion(q);
+    this.resetHands();
+  }
+  // CurrentLeftHandPosition / CurrentRightHandPosition
+  hand(i) { return this.toWorld(this.handL[i]).sub(this.head).clampLength(0, TUNE.maxArm).add(this.head); }
+
+  step(dt) { this.world.focus(this.toWorld(this.headL, this.head)); this.physics(dt); this.update(dt); }
+
+  /* What Unity's rigidbody does between updates: gravity, then head ball and body capsule against the world */
+  physics(dt) {
+    this.vel.y -= TUNE.gravity * dt; this.grounded = false;
+    const n = Math.max(1, Math.ceil(this.vel.length() * dt / 0.05));
+    for (let i = 0; i < n; i++) { this.sweep(this.vel.clone().multiplyScalar(dt / n)); this.bump(); this.bump(); }
+  }
+  // the tracked head may lean into a wall, so moves are swept from it and shapes it overlaps are pushed out in bump()
+  sweep(d, bounce = true) {
+    for (let i = 0; i < 2; i++) {
+      const len = d.length(); if (len < 1e-7) return;
+      let hit = this.world.cast(this.head, TUNE.headR, d, len);
+      if (!hit) hit = this.world.cast(this.head, 0, d, len + 0.05);
+      const go = hit ? Math.min(len, Math.max(0, hit.distance - 0.001)) : len, step = d.clone().multiplyScalar(go / len);
+      this.head.add(step); this.pos.add(step); if (!hit) return;
+      if (bounce) this.land(hit.normal);
+      d.sub(step); d.addScaledVector(hit.normal, -Math.min(0, d.dot(hit.normal)));
+    }
+  }
+  bump() {
+    const n = V(), all = [GROUND, ...this.world.near];
+    for (const s of all) { const d = distance(s, this.head, n); if (d < TUNE.headR - 1e-4) { this.sweep(n.clone().multiplyScalar(TUNE.headR - d), false); this.land(n); } }
+    // the capsule hangs from the head: whatever blocks the way down lifts it, so it can never be pushed out underneath
+    const hit = this.world.cast(this.head, TUNE.bodyR - 0.002, V(0, -1, 0), TUNE.bodyDrop);
+    if (hit) { this.sweep(hit.normal.clone().multiplyScalar((TUNE.bodyDrop - hit.distance) * Math.max(0, hit.normal.y)), false); this.land(hit.normal); }
+  }
+  land(n) {
+    if (n.y > 0.5) this.grounded = true;
+    const into = this.vel.dot(n); if (into >= 0) return;
+    this.vel.addScaledVector(n, -into); const v = this.vel.length();
+    if (v > 0) this.vel.multiplyScalar(Math.max(0, 1 + TUNE.friction * into / v));
+  }
+
+  /* Player.Update */
+  update(dt) {
+    const T = TUNE, W = this.world, now = [false, false], first = [V(), V()], was = this.touching, move = V();
+    this.toWorld(this.headL, this.head);
+    for (const i of [0, 1]) {
+      const cur = this.hand(i), d = cur.clone().sub(this.hands[i]); d.y -= 2 * 9.8 * dt * dt;
+      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, true);
+      if (end) { // the touched spot is this hand's zero point for as long as it keeps touching
+        first[i].copy(was[i] ? this.hands[i] : end).sub(cur);
+        this.vel.set(0, 0, 0); now[i] = true;
+      }
+    }
+    move.addVectors(first[0], first[1]);
+    if ((now[0] || was[0]) && (now[1] || was[1])) move.divideScalar(2);
+
+    // is the head allowed to go there?
+    const path = this.head.clone().add(move).sub(this.lastHead), end = this.slideCast(this.lastHead, T.headR, path, T.precision, false);
+    if (end) {
+      move.subVectors(end, this.lastHead);
+      path.copy(this.head).sub(this.lastHead).add(move);
+      if (W.cast(this.lastHead, 0, path, path.length() + T.headR * T.precision * 0.999)) move.subVectors(this.lastHead, this.head);
+    }
+    this.pos.add(move); this.head.add(move); this.lastHead.copy(this.head);
+
+    for (const i of [0, 1]) {
+      const cur = this.hand(i), both = (now[0] || was[0]) && (now[1] || was[1]);
+      const end = this.slideCast(this.hands[i], T.handR, cur.clone().sub(this.hands[i]), T.precision, !both);
+      if (end) { this.hands[i].copy(end); now[i] = true; } else this.hands[i].copy(cur);
+    }
+
+    // StoreVelocities: running average over the last frames
+    this.at = (this.at + 1) % T.history; const old = this.past[this.at], v = V().subVectors(this.pos, this.lastPos).divideScalar(dt);
+    this.avg.addScaledVector(v, 1 / T.history).addScaledVector(old, -1 / T.history); old.copy(v); this.lastPos.copy(this.pos);
+    if ((now[0] || now[1]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
+
+    for (const i of [0, 1]) { // let go of a hand that was left too far behind, if nothing is in its way
+      const cur = this.hand(i), d = cur.clone().sub(this.head);
+      if (now[i] && cur.distanceTo(this.hands[i]) > T.unstick && !W.cast(this.head, T.handR * T.precision, d, d.length() - T.handR)) { this.hands[i].copy(cur); now[i] = false; }
+    }
+    this.touching = now;
+  }
+  // IterativeCollisionSphereCast: where the sphere ends up, or null if nothing is in the way
+  slideCast(start, r, d, p, single) {
+    const hit = this.sphereCast(start, r * p, d, p);
+    if (hit) {
+      const target = start.clone().add(d), slip = single ? 0.001 : TUNE.slide;
+      const along = target.clone().sub(hit.end).projectOnPlane(hit.normal).multiplyScalar(slip), side = this.sphereCast(hit.end, r, along, p * p);
+      if (side) return side.end;
+      along.add(hit.end); const back = this.sphereCast(along, r, target.sub(along), p * p * p);
+      return back ? back.end : hit.end;
+    }
+    // already resting on something, so the cast above did not see it
+    const len = d.length();
+    return len && this.sphereCast(start, r * p * 0.66, d.clone().multiplyScalar((len + r * p * 0.34) / len), p * 0.66) ? start.clone() : null;
+  }
+  // CollisionsSphereCast: a cast that ends a full radius off the surface
+  sphereCast(start, r, d, p) {
+    const W = this.world, len = d.length(), hit = W.cast(start, r * p, d, len + r * (1 - p));
+    if (hit) {
+      const end = hit.point.clone().addScaledVector(hit.normal, r), way = end.clone().sub(start), w = way.length();
+      const inner = W.cast(start, r * p * p, way, w + r * (1 - p * p));
+      if (inner) return { end: start.clone().addScaledVector(way, w ? Math.max(0, hit.distance - r * (1 - p * p)) / w : 0), normal: inner.normal };
+      const ray = W.cast(start, 0, way, w + r * p * p * 0.999);
+      return ray ? { end: start.clone(), normal: ray.normal } : { end, normal: hit.normal };
+    }
+    const ray = W.cast(start, 0, d, len + r * p * 0.999);
+    return ray && { end: start.clone(), normal: ray.normal };
+  }
+}
