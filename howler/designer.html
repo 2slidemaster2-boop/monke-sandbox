@@ -6,6 +6,8 @@ body{margin:0;height:100vh;overflow:hidden;background:#26332e;font:16px/1.4 syst
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .panel{position:fixed;padding:10px;border-radius:10px;background:#1a2521f2;overflow:auto}
 #bar{left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-height:104px}
+#bar .tool{min-width:92px;font-weight:700}
+#scale{margin-right:14px}
 #add{left:10px;top:120px;width:150px;max-height:calc(100vh - 220px)}
 #edit{right:10px;top:120px;width:250px;max-height:calc(100vh - 220px)}
 #help{left:10px;right:10px;bottom:10px;font-size:14px;color:#b9c9b4;max-height:84px}
@@ -30,17 +32,18 @@ dialog{width:min(560px,94vw);border:0;border-radius:10px;padding:18px;background
 dialog::backdrop{background:#000a}
 textarea{width:100%;height:220px;margin:8px 0;padding:8px;border:0;border-radius:6px;background:#33463e;color:inherit;font:13px monospace}
 [hidden]{display:none!important}
-@media(max-width:700px){button{padding:7px 9px;font-size:14px}#add{width:112px}#edit{width:216px}}
+@media(max-width:700px){#bar{max-height:146px}#bar .tool{min-width:80px}#add,#edit{top:164px;max-height:calc(100vh - 264px)}button{padding:7px 9px;font-size:14px}#add{width:112px}#edit{width:216px}}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="bar" class="panel">
+<button id="move" class="tool" aria-pressed="true">Move</button><button id="turn" class="tool" aria-pressed="false">Turn</button><button id="scale" class="tool" aria-pressed="false">Scale</button>
 <button id="copy" class="main">Copy code</button><button id="load">Load code</button><button id="undo">Undo</button>
 <button id="top" aria-pressed="false">View from top</button><button id="snap" aria-pressed="true">Snap to grid</button><button id="clear">Clear all</button>
 </div>
 <div id="add" class="panel"><h2>Add</h2></div>
 <div id="edit" class="panel" hidden><h2 id="name"></h2><div id="skin"><div id="looks"></div></div><div id="fields"></div>
 <div class="two"><button id="dup">Copy piece</button><button id="del">Delete</button></div></div>
-<div id="help" class="panel"><span id="say" role="status"></span> Click a piece to pick it, then drag it to move it. Drag anywhere else to look around, right-drag to slide, wheel to zoom (on a touch screen, use two fingers).
+<div id="help" class="panel"><span id="say" role="status"></span> Click a piece to pick it, then hold a coloured handle and drag. Move, Turn and Scale (keys 1, 2, 3) change the handles. In Scale the white middle block does the whole piece. You can also drag the piece itself. Drag anywhere else to look around, right-drag to slide, wheel to zoom (on a touch screen, use two fingers).
 Keys: arrows move, Page Up / Page Down lift and lower, R turns, D copies, Delete removes, T top view, Ctrl+Z undo. One square is 1 metre. It saves by itself.</div>
 <dialog id="box" aria-labelledby="ask"><h2 id="ask"></h2><textarea id="code" aria-label="Shop code" spellcheck="false"></textarea><p id="bad" role="alert"></p><button id="go" class="main">Load it</button> <button id="shut">Close</button></dialog>
 <script type="module">
@@ -126,10 +129,10 @@ function pick(i) {
   if (p) { $('name').textContent = KINDS[p.k][0]; $('skin').hidden = !p.t; for (const b of $('looks').children) b.setAttribute('aria-pressed', b.dataset.t === p.t); numbers(); }
   draw();
 }
-function numbers() { const p = pieces[sel]; place(frame, p); inputs.forEach((f, i) => { f.value = p.n[i]; }); }
-function toGrid(p) { // boxes line up by their edges so walls meet, everything else by its middle
+function numbers() { const p = pieces[sel]; place(frame, p); inputs.forEach((f, i) => { f.value = Math.round(p.n[i] * 1000) / 1000; }); }
+function toGrid(p, only) { // boxes line up by their edges so walls meet, everything else by its middle
   const { n, t } = p, square = t && n[6] % 90 === 0 && !n[7] && !n[8], side = n[6] % 180 !== 0;
-  [[0, side ? 5 : 3], [2, side ? 3 : 5]].forEach(([axis, size]) => { const half = square ? n[size] / 2 : 0; n[axis] = Math.round((n[axis] - half) * 4) / 4 + half; });
+  [[0, side ? 5 : 3], [2, side ? 3 : 5]].forEach(([axis, size]) => { if (only !== undefined && only !== axis) return; const half = square ? n[size] / 2 : 0; n[axis] = Math.round((n[axis] - half) * 4) / 4 + half; });
 }
 const change = fn => { const p = pieces[sel]; if (p) { fn(p); commit(); } };
 const step = (i, way) => change(p => { const by = i < 6 ? (snap ? 0.25 : 0.05) : snap ? 15 : 1, v = p.n[i] + way * by; // sizes and turns land on the grid, places move by it
@@ -146,7 +149,7 @@ const remove = () => { if (pieces[sel]) { pieces.splice(sel, 1); sel = -1; commi
 /* ---------- camera ---------- */
 const look = V(2, 0, 2.5), eye = new T.PerspectiveCamera(50, 1, 0.1, 500), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 500); flat.up.set(0, 0, -1);
 let yaw = 0.45, tilt = 0.95, far = 22, top = false, waiting = false;
-function draw() { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; ren.render(sc, aim()); }); } }
+function draw() { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; const cam = aim(); poseKnobs(cam); ren.render(sc, cam); }); } }
 function aim() {
   const wide = innerWidth / innerHeight, half = far * 0.47, cam = top ? flat : eye;
   if (top) { flat.top = half; flat.bottom = -half; flat.right = half * wide; flat.left = -flat.right; flat.position.set(look.x, 250, look.z); }
@@ -158,31 +161,79 @@ function slide(dx, dy) { const k = far * 0.94 / innerHeight, a = top ? 0 : yaw, 
   look.x = clamp(look.x + Math.cos(a) * x + Math.sin(a) * z, -FAR, FAR); look.z = clamp(look.z - Math.sin(a) * x + Math.cos(a) * z, -FAR, FAR); draw(); }
 const size = () => { ren.setSize(innerWidth, innerHeight, false); draw(); }; addEventListener('resize', size);
 
+/* ---------- handles on the picked piece: each has an axis (0 x, 1 y, 2 z, 3 all) and which end of it (way) ---------- */
+const AXES = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)], TOOLS = ['move', 'turn', 'scale'], knobs = new T.Group(), GHOST = new T.MeshBasicMaterial({ visible: false }); let tool = 'move', hot = -1; sc.add(knobs);
+const PAINT = ['#ff4b3e', '#43e04a', '#4c8dff', '#ffffff'].map(color => new T.MeshBasicMaterial({ color, depthTest: false, transparent: true })), COLOURS = PAINT.map(m => m.color.clone());
+for (const name of TOOLS) {
+  const set = new T.Group(); set.name = name; knobs.add(set);
+  const handle = (axis, way, ...parts) => { const h = new T.Group(); h.userData = { axis, way }; parts.forEach(([geo, y, ink = PAINT[axis]]) => { const m = new T.Mesh(geo, ink); m.position.y = y; m.renderOrder = 10; h.add(m); }); set.add(h); };
+  for (const axis of [0, 1, 2]) {
+    if (name === 'turn') handle(axis, 1, [new T.TorusGeometry(1, 0.035, 8, 48).rotateX(Math.PI / 2), 0], [new T.TorusGeometry(1, 0.13, 6, 32).rotateX(Math.PI / 2), 0, GHOST]);
+    else for (const way of [1, -1]) handle(axis, way, [new T.CylinderGeometry(0.03, 0.03, 0.7, 8), 0.5], [name === 'move' ? new T.ConeGeometry(0.13, 0.32, 14) : new T.BoxGeometry(0.22, 0.22, 0.22), 0.95], [new T.CylinderGeometry(0.2, 0.12, 0.95, 8), 0.72, GHOST]);
+  }
+  if (name === 'scale') handle(3, 1, [new T.BoxGeometry(0.24, 0.24, 0.24), 0]);
+}
+function poseKnobs(cam) { // same size on screen at any zoom; the rings follow the turn and lean numbers, so each ring changes exactly one of them
+  const p = pieces[sel]; knobs.visible = !!p; if (!p) return; const [, , , , , , y, x] = p.n.map(v => v * RAD); knobs.position.copy(frame.position); knobs.scale.setScalar((top ? far : cam.position.distanceTo(knobs.position)) * 0.12);
+  const sight = top ? V(0, 1, 0) : cam.position.clone().sub(knobs.position).normalize();
+  for (const set of knobs.children) { set.visible = set.name === tool; for (const h of set.children) {
+    const { axis, way } = h.userData; if (axis === 3) { h.quaternion.copy(frame.quaternion); continue; }
+    const u = AXES[axis].clone(); if (tool === 'scale') u.applyQuaternion(frame.quaternion); if (tool === 'turn' && axis !== 1) u.applyEuler(new T.Euler(axis === 2 ? x : 0, y, 0, 'YXZ'));
+    h.userData.u = u; h.quaternion.setFromUnitVectors(AXES[1], u.clone().multiplyScalar(way)); h.visible = tool === 'turn' || Math.abs(u.dot(sight)) < 0.97; // an arrow pointing at your eye cannot be dragged
+  } }
+}
+function knobAt(e) { if (!pieces[sel]) return; const list = knobs.children.find(s => s.name === tool).children.filter(h => h.visible), h = ray(e).intersectObjects(list)[0]; return h && h.object.parent.userData; }
+function along({ ray: { origin: o, direction: d } }, { u, c }) { const w = c.clone().sub(o), b = u.dot(d); return (b * d.dot(w) - u.dot(w)) / Math.max(1 - b * b, 1e-3); } // how far along the handle's line the mouse is
+function angle({ ray: r }, { u, c, sight, size }) { // where round the ring the mouse is
+  if (Math.abs(u.dot(sight)) < 0.3) { const at = r.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(sight, c), V()); return at && at.sub(c).dot(u.clone().cross(sight).normalize()) / size; } // seen edge-on: slide along it
+  const at = r.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(u, c), V()); if (!at) return null; const a = V(u.y, u.z, u.x).cross(u).normalize(); at.sub(c); return Math.atan2(at.dot(u.clone().cross(a)), at.dot(a));
+}
+const measure = e => tool === 'turn' ? angle(ray(e), grip) : grip.axis === 3 ? (e.clientX - e.clientY) / 150 : along(ray(e), grip);
+function holdKnob(e, { axis, way, u }) {
+  const c = frame.position.clone(), cam = aim(); grip = { axis, way, u, c, size: knobs.scale.x, sight: top ? V(0, 1, 0) : cam.position.clone().sub(c).normalize() }; base = [...pieces[sel].n]; grip.from = measure(e);
+}
+function pullKnob(e) {
+  const at = measure(e), { axis, way, u, c, from } = grip, p = pieces[sel], n = p.n; if (at === null || from === null) return; const d = at - from;
+  if (tool === 'move') { n[axis] = clamp(base[axis] + d, -FAR, FAR); if (snap) axis === 1 ? n[1] = Math.round(n[1] * 4) / 4 : toGrid(p, axis); }
+  else if (tool === 'turn') { const i = [7, 6, 8][axis], v = base[i] + d / RAD; n[i] = ((snap ? Math.round(v / 15) * 15 : v) % 360 + 540) % 360 - 180; }
+  else {
+    const fit = v => clamp(snap ? Math.round(v * 4) / 4 : v, SMALL, BIG);
+    if (axis === 3) { const k = Math.max(0.1, 1 + d); for (const i of [3, 4, 5]) n[i] = fit(base[i] * k); }
+    else { n[3 + axis] = fit(base[3 + axis] + d * way); const mid = c.clone().addScaledVector(u, way * (n[3 + axis] - base[3 + axis]) / 2); n[0] = mid.x; n[1] = mid.y - n[4] / 2; n[2] = mid.z; } // the other end stays put
+    if (p.t) { const o = stuff.children[sel]; o.geometry.dispose(); o.geometry = box(n[3], n[4], n[5], p.t).geometry; }
+  }
+  place(stuff.children[sel], p); numbers(); draw();
+}
+function heat(axis) { if (axis === hot) return; hot = axis; PAINT.forEach((m, i) => m.color.copy(COLOURS[i])); if (axis >= 0) PAINT[axis].color.set('#ffe14d'); cv.style.cursor = axis >= 0 ? 'grab' : ''; draw(); }
+const setTool = name => { tool = name; TOOLS.forEach(t => { $(t).ariaPressed = t === name; }); heat(-1); draw(); };
+
 /* ---------- mouse and touch ---------- */
-const caster = new T.Raycaster(), fingers = new Map(), level = new T.Plane(V(0, 1, 0)), cv = $('c'); let doing = '', moved, from, hit, grab, base;
+const caster = new T.Raycaster(), fingers = new Map(), level = new T.Plane(V(0, 1, 0)), cv = $('c'); let doing = '', moved, from, hit, grab, base, grip;
 const ray = e => { caster.setFromCamera(new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), aim()); return caster; };
 const spread = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
 cv.onpointerdown = e => {
   cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (fingers.size > 1) { if (doing === 'move' && moved) commit(); doing = 'two'; return; }
+  if (fingers.size > 1) { if ((doing === 'move' || doing === 'knob') && moved) commit(); doing = 'two'; return; }
+  const k = !e.button && knobAt(e); if (k) { moved = false; from = { x: e.clientX, y: e.clientY }; doing = 'knob'; heat(k.axis); holdKnob(e, k); return; }
   const h = ray(e).intersectObjects(stuff.children)[0]; let o = h && h.object; while (o && o.parent !== stuff) o = o.parent;
   hit = o ? stuff.children.indexOf(o) : -1; moved = false; from = { x: e.clientX, y: e.clientY };
   doing = e.button ? 'slide' : hit >= 0 && hit === sel ? 'move' : top ? 'slide' : 'turn';
   if (doing === 'move') { grab = h.point.clone(); level.constant = -grab.y; base = [...pieces[sel].n]; }
 };
 cv.onpointermove = e => {
-  const f = fingers.get(e.pointerId); if (!f) return;
+  const f = fingers.get(e.pointerId); if (!f) { if (!fingers.size) heat(knobAt(e)?.axis ?? -1); return; }
   if (doing === 'two' && fingers.size === 2) { const a = spread(); f.x = e.clientX; f.y = e.clientY; const b = spread(); slide(b.x - a.x, b.y - a.y); zoom(a.d / b.d); return; }
   if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5) return; moved = true;
   const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+  if (doing === 'knob') pullKnob(e);
   if (doing === 'slide') slide(dx, dy);
   if (doing === 'turn') { yaw -= dx * 0.006; tilt = clamp(tilt + dy * 0.006, 0.05, 1.5); draw(); }
   if (doing === 'move') { const at = ray(e).ray.intersectPlane(level, V()), p = pieces[sel]; if (!at || at.distanceTo(look) > FAR) return; // pointing at the sky
     p.n[0] = base[0] + at.x - grab.x; p.n[2] = base[2] + at.z - grab.z; if (snap) toGrid(p); place(stuff.children[sel], p); numbers(); draw(); }
 };
 cv.onpointerup = cv.onpointercancel = e => {
-  if (!fingers.delete(e.pointerId)) return; if (doing === 'move' && moved) commit(); else if (!moved && !e.button && e.type === 'pointerup' && (doing === 'turn' || doing === 'slide')) pick(hit);
-  doing = '';
+  if (!fingers.delete(e.pointerId)) return; if ((doing === 'move' || doing === 'knob') && moved) commit(); else if (!moved && !e.button && e.type === 'pointerup' && (doing === 'turn' || doing === 'slide')) pick(hit);
+  doing = ''; if (e.pointerType !== 'mouse') heat(-1);
 };
 cv.oncontextmenu = e => e.preventDefault(); cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0012)); }, { passive: false });
 
@@ -197,7 +248,7 @@ const inputs = ['Left / right', 'Off the floor', 'Back / front', 'Wide', 'Tall',
   f.onchange = () => { const v = parseFloat(f.value.replace(',', '.')); if (Number.isFinite(v)) change(p => { p.n[i] = v; }); else numbers(); }; f.onkeydown = e => e.key === 'Enter' && f.blur(); return f;
 });
 const setTop = () => { top = !top; $('top').ariaPressed = top; draw(); };
-$('top').onclick = setTop; $('undo').onclick = undo; $('dup').onclick = twin; $('del').onclick = remove;
+TOOLS.forEach(t => { $(t).onclick = () => setTool(t); }); $('top').onclick = setTop; $('undo').onclick = undo; $('dup').onclick = twin; $('del').onclick = remove;
 $('snap').onclick = () => { snap = !snap; $('snap').ariaPressed = snap; };
 $('clear').onclick = () => { if (pieces.length && confirm('Remove every piece? You can still press Undo after.')) { pieces = []; sel = -1; commit(); say('All cleared. Undo brings it back.'); } };
 function ask(title, code, loading) { $('ask').textContent = title; $('code').value = code; $('code').readOnly = !loading; $('go').hidden = !loading; $('bad').textContent = ''; $('box').open || $('box').showModal(); $('code').focus(); if (!loading) $('code').select(); }
@@ -210,7 +261,7 @@ addEventListener('keydown', e => {
   const arrow = ['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].indexOf(key);
   if (arrow >= 0) { const way = (arrow - (top ? 0 : Math.round(yaw / (Math.PI / 2))) % 4 + 8) % 4; step(way % 2 ? 0 : 2, way === 1 || way === 2 ? 1 : -1); } // arrows follow the way you look
   else if (key === 'pageup') step(1, 1); else if (key === 'pagedown') step(1, -1); else if (key === 'r') step(6, e.shiftKey ? -1 : 1);
-  else if (key === 'd') twin(); else if (key === 'delete' || key === 'backspace') remove(); else if (key === 't') setTop(); else if (key === 'escape') pick(-1); else return;
+  else if (key === 'd') twin(); else if (key === 'delete' || key === 'backspace') remove(); else if (key === 't') setTop(); else if (TOOLS[key - 1]) setTool(TOOLS[key - 1]); else if (key === 'escape') pick(-1); else return;
   e.preventDefault();
 });
 
