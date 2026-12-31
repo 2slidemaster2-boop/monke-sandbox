@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Posh Shop designer</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;background:#26332e;font:16px/1.4 system-ui,sans-serif;color:#f1ead9}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{position:fixed;padding:10px;border-radius:10px;background:#1a2521f2;overflow:auto}
+#bar{left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-height:104px}
+#add{left:10px;top:120px;width:150px;max-height:calc(100vh - 220px)}
+#edit{right:10px;top:120px;width:250px;max-height:calc(100vh - 220px)}
+#help{left:10px;right:10px;bottom:10px;font-size:14px;color:#b9c9b4;max-height:84px}
+#say{color:#7dff6a;font-weight:600}
+h2{margin:0 0 6px;font-size:17px}
+h3{margin:10px 0 4px;font-size:14px;color:#b9c9b4}
+button{padding:9px 12px;border:0;border-radius:6px;background:#33463e;color:inherit;font:inherit;cursor:pointer}
+button:hover{background:#41594e}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:#e8b13f;color:#1a2521;font-weight:600}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #7dff6a}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#add button{display:block;width:100%;margin-bottom:5px;text-align:left}
+.row{display:flex;align-items:center;gap:4px;margin-bottom:4px;font-size:14px}
+.row span{flex:1}
+.row button{width:34px;padding:5px 0}
+input{width:66px;padding:5px;border:0;border-radius:6px;font:inherit;text-align:center;background:#33463e;color:inherit}
+#looks,.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#looks button{padding:24px 0 4px;background-size:48px;image-rendering:pixelated;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000}
+.two{margin-top:10px}
+dialog{width:min(560px,94vw);border:0;border-radius:10px;padding:18px;background:#1a2521;color:inherit}
+dialog::backdrop{background:#000a}
+textarea{width:100%;height:220px;margin:8px 0;padding:8px;border:0;border-radius:6px;background:#33463e;color:inherit;font:13px monospace}
+[hidden]{display:none!important}
+@media(max-width:700px){button{padding:7px 9px;font-size:14px}#add{width:112px}#edit{width:216px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="bar" class="panel">
+<button id="copy" class="main">Copy code</button><button id="load">Load code</button><button id="undo">Undo</button>
+<button id="top" aria-pressed="false">View from top</button><button id="snap" aria-pressed="true">Snap to grid</button><button id="clear">Clear all</button>
+</div>
+<div id="add" class="panel"><h2>Add</h2></div>
+<div id="edit" class="panel" hidden><h2 id="name"></h2><div id="skin"><div id="looks"></div></div><div id="fields"></div>
+<div class="two"><button id="dup">Copy piece</button><button id="del">Delete</button></div></div>
+<div id="help" class="panel"><span id="say" role="status"></span> Click a piece to pick it, then drag it to move it. Drag anywhere else to look around, right-drag to slide, wheel to zoom (on a touch screen, use two fingers).
+Keys: arrows move, Page Up / Page Down lift and lower, R turns, D copies, Delete removes, T top view, Ctrl+Z undo. One square is 1 metre. It saves by itself.</div>
+<dialog id="box" aria-labelledby="ask"><h2 id="ask"></h2><textarea id="code" aria-label="Shop code" spellcheck="false"></textarea><p id="bad" role="alert"></p><button id="go" class="main">Load it</button> <button id="shut">Close</button></dialog>
+<script type="module">
+import * as T from '../cubes/three.module.min.js';
+import { LOOKS, box } from './textures.js';
+const $ = id => document.getElementById(id), V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp, RAD = Math.PI / 180;
+
+/* ---------- pieces: { k: kind, n: [x, y, z, wide, tall, deep, turn, lean forward, lean sideways], t: texture (boxes only) } ---------- */
+const KINDS = { // name, starting size, texture, starting height
+  wall: ['Wall', [3, 2.75, 0.5], 'stone'], floor: ['Floor', [3, 0.25, 3], 'wood', -0.25], beam: ['Beam', [0.25, 2.75, 0.25], 'wood'],
+  stump: ['Mod stump', [0.7, 0.8, 0.7]], mirror: ['Mirror', [1, 2, 0.1]], counter: ['Counter', [2, 1, 0.75]], lantern: ['Lantern', [0.3, 0.45, 0.3], '', 1.75],
+  sign: ['POSH SHOP sign', [2.4, 0.6, 0.1], '', 2], start: ['Player start', [1, 0.06, 1]],
+};
+const NOTE = 'Howler Forest shop. Metres and degrees. Each piece: kind, x, y, z, wide, tall, deep, turn, lean forward, lean sideways, texture. x y z = middle of the underside before leaning. Turns go round the middle of the piece, Euler order YXZ (x = lean forward, y = turn, z = lean sideways). Fronts and the start arrow face +z at turn 0.';
+const MOST = 1000, FAR = 200, SMALL = 0.05, BIG = 100;
+const toCode = list => `{"shop":1,"note":${JSON.stringify(NOTE)},"pieces":[\n${list.map(p => JSON.stringify([p.k, ...p.n, ...(p.t ? [p.t] : [])])).join(',\n')}\n]}`;
+function fromCode(text) { // throws a plain sentence when the code is no good
+  let data; try { data = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { throw Error('That is not shop code, or a bit of it is missing.'); }
+  if (data.shop !== 1 || !Array.isArray(data.pieces)) throw Error('That is not shop code.');
+  if (data.pieces.length > MOST) throw Error(`Too many pieces, the most is ${MOST}.`);
+  return data.pieces.map((a, i) => {
+    const [k, ...n] = Array.isArray(a) ? a : [], t = n.splice(9)[0];
+    if (!Object.hasOwn(KINDS, k) || n.length !== 9 || !n.every((v, j) => Number.isFinite(v) && (j < 3 || j > 5 ? Math.abs(v) <= (j < 3 ? FAR : 360) : v >= SMALL && v <= BIG)) || (KINDS[k][2] ? !Object.hasOwn(LOOKS, t) : t !== undefined)) throw Error(`Piece ${i + 1} in that code is broken.`);
+    return t ? { k, n, t } : { k, n };
+  });
+}
+const STARTER = [
+  ['floor', 0, -0.25, 0, 8, 0.25, 7, 0, 0, 0, 'wood'], ['floor', 6, -0.25, 2, 4, 0.25, 3, 0, 0, 0, 'stone'], ['floor', 6.5, -0.25, 5.25, 3, 0.25, 3.5, 0, 0, 0, 'stone'],
+  ['wall', 0, 0, -3.25, 8, 2.75, 0.5, 0, 0, 0, 'stone'], ['wall', -3.75, 0, 0, 6, 2.75, 0.5, 90, 0, 0, 'stone'], ['wall', 0.75, 0, 3.25, 9.5, 2.75, 0.5, 0, 0, 0, 'stone'], ['wall', 3.75, 0, -1, 4, 2.75, 0.5, 90, 0, 0, 'stone'],
+  ['wall', 6, 0, 0.75, 4, 2.75, 0.5, 0, 0, 0, 'stone'], ['wall', 7.75, 0, 4, 6, 2.75, 0.5, 90, 0, 0, 'stone'], ['wall', 5.25, 0, 5.25, 3.5, 2.75, 0.5, 90, 0, 0, 'stone'],
+  ['beam', 6.5, 2.75, 6.75, 3, 0.25, 0.5, 0, 0, 0, 'wood'], ['sign', 6.5, 2.35, 7.15, 2.4, 0.6, 0.1, 0, 0, -10], ['start', 6.5, 0, 6, 1, 0.06, 1, 180, 0, 0],
+  ...[-2.25, -0.75, 0.75, 2.25].map(x => ['stump', x, 0, -2.25, 0.7, 0.8, 0.7, 0, 0, 0]),
+  ['counter', -2.25, 0, 1.25, 2, 1, 0.75, 90, 0, 0], ['mirror', 3.4, 0.25, -0.5, 1, 2, 0.1, -90, 0, 0], ['lantern', -2.25, 1, 2, 0.3, 0.45, 0.3, 0, 0, 0], ['lantern', 7.25, 1.75, 1.25, 0.3, 0.45, 0.3, 0, 0, 0],
+];
+{ // self-check: good code survives the trip, bad code is refused
+  const code = toCode(fromCode(JSON.stringify({ shop: 1, pieces: STARTER }))), refused = s => { try { fromCode(s); return false; } catch { return true; } };
+  console.assert(toCode(fromCode('here you go: ' + code)) === code && ['', 'hi', '{}', code.slice(0, -9), code.replace('8,0.25', '-8,0.25'), code.replace('"stone"', '"gold"'), code.replace('"wall"', '"toString"')].every(refused), 'shop code check failed');
+}
+
+/* ---------- scene ---------- */
+const ren = new T.WebGLRenderer({ canvas: $('c'), antialias: true }), sc = new T.Scene(), stuff = new T.Group(); ren.setPixelRatio(Math.min(devicePixelRatio, 2)); sc.background = new T.Color('#26332e');
+sc.add(new T.HemisphereLight('#e9f4ff', '#5d5a3c', 1.9), stuff); const sun = new T.DirectionalLight('#ffe9c0', 2.3); sun.position.set(6, 12, 5); sc.add(sun);
+const grid = new T.GridHelper(60, 60, '#7dff6a', '#6f8579'); grid.position.y = 0.004; grid.material.transparent = true; grid.material.opacity = 0.45; sc.add(grid);
+const EDGES = new T.EdgesGeometry(new T.BoxGeometry(1.002, 1.002, 1.002)), PEN = new T.LineBasicMaterial({ color: '#1c2421' }); // dark outlines, or stone walls vanish against a stone floor from the top
+const frame = new T.LineSegments(EDGES, new T.LineBasicMaterial({ color: '#7dff6a', depthTest: false })); frame.renderOrder = 9; sc.add(frame);
+
+// markers are built inside a 1 m cube and stretched to size
+const paint = (color, glow) => glow ? new T.MeshBasicMaterial({ color }) : new T.MeshLambertMaterial({ color, flatShading: true });
+const INK = { bark: paint('#7a5a3d'), plank: paint('#a67c4c'), dark: paint('#2a2f31'), glass: paint('#a9d3dd'), green: paint('#39ff14', 1), warm: paint('#ffd36b', 1) };
+const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10), SPIKE = new T.CylinderGeometry(0.5, 0.5, 1, 3), FACE = new T.PlaneGeometry(1, 1);
+const part = (geo, ink, [w, h, d], [x, y, z] = [0, 0, 0]) => { const m = new T.Mesh(geo, ink); m.scale.set(w, h, d); m.position.set(x, y, z); return m; };
+const words = (() => { // 3 x 5 pixel letters
+  const L = { P: '111101111100100', O: '111101101101111', S: '111100111001111', H: '101101111101101' }, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 37; c.height = 9;
+  g.fillStyle = '#17201c'; g.fillRect(0, 0, 37, 9); g.fillStyle = '#39ff14'; [...'POSH SHOP'].forEach((l, i) => [...L[l] || ''].forEach((on, j) => +on && g.fillRect(1 + i * 4 + j % 3, 2 + (j / 3 | 0), 1, 1)));
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.magFilter = t.minFilter = T.NearestFilter; t.generateMipmaps = false; return new T.MeshBasicMaterial({ map: t });
+})();
+const MARKERS = {
+  stump: () => [part(ROUND, INK.bark, [1, 0.94, 1], [0, -0.03, 0]), part(ROUND, INK.plank, [0.8, 0.04, 0.8], [0, 0.46, 0]), part(ROUND, INK.green, [0.4, 0.02, 0.4], [0, 0.49, 0])],
+  mirror: () => [part(CUBE, INK.plank, [1, 1, 0.8], [0, 0, -0.1]), part(CUBE, INK.glass, [0.86, 0.93, 0.2], [0, 0, 0.4])],
+  counter: () => [part(CUBE, INK.bark, [0.92, 0.88, 0.85], [0, -0.06, 0]), part(CUBE, INK.plank, [1, 0.12, 1], [0, 0.44, 0])],
+  lantern: () => [part(CUBE, INK.dark, [1, 0.12, 1], [0, -0.44, 0]), part(CUBE, INK.warm, [0.7, 0.62, 0.7], [0, -0.07, 0]), part(CUBE, INK.dark, [1, 0.12, 1], [0, 0.3, 0]), part(CUBE, INK.dark, [0.2, 0.14, 0.2], [0, 0.43, 0])],
+  sign: () => [part(CUBE, INK.dark, [1, 1, 0.9], [0, 0, -0.05]), part(FACE, words, [1, 1, 1], [0, 0, 0.5])],
+  start: () => [part(CUBE, INK.green, [0.3, 1, 0.5], [0, 0, -0.25]), part(SPIKE, INK.green, [1, 1, 0.66], [0, 0, 0.17])],
+};
+function place(o, { n }) { o.position.set(n[0], n[1] + n[4] / 2, n[2]); o.scale.set(n[3], n[4], n[5]); o.rotation.set(n[7] * RAD, n[6] * RAD, n[8] * RAD, 'YXZ'); }
+
+/* ---------- the design, undo and saving ---------- */
+const KEY = 'howler-shop-design'; let pieces, saved, past = [], sel = -1, snap = true;
+const say = text => { $('say').textContent = text; };
+function show() { // rebuild what is on screen from the list
+  stuff.children.forEach(o => o.isMesh && o.geometry.dispose()); stuff.clear();
+  pieces.forEach(p => { const o = p.t ? box(p.n[3], p.n[4], p.n[5], p.t) : new T.Group(); if (!p.t) o.add(...MARKERS[p.k]()); else { const l = new T.LineSegments(EDGES, PEN); l.raycast = () => {}; o.add(l); } place(o, p); stuff.add(o); });
+  pick(sel < pieces.length ? sel : -1);
+}
+function store() { saved = toCode(pieces); try { localStorage.setItem(KEY, saved); } catch { say('This browser will not save, so use Copy code before you leave.'); } $('undo').disabled = !past.length; }
+function commit() { // after every change
+  for (const { n } of pieces) n.forEach((v, i) => { n[i] = Math.round((i < 3 ? clamp(v, -FAR, FAR) : i < 6 ? clamp(v, SMALL, BIG) : v % 360) * 1000) / 1000 || 0; });
+  const before = saved; if (toCode(pieces) !== before) { past.push(before); if (past.length > 200) past.shift(); say(''); store(); } show();
+}
+function undo() { if (!past.length) return; pieces = fromCode(past.pop()); store(); show(); say('Undone.'); }
+function pick(i) {
+  sel = i; const p = pieces[i]; frame.visible = !!p; $('edit').hidden = !p;
+  if (p) { $('name').textContent = KINDS[p.k][0]; $('skin').hidden = !p.t; for (const b of $('looks').children) b.setAttribute('aria-pressed', b.dataset.t === p.t); numbers(); }
+  draw();
+}
+function numbers() { const p = pieces[sel]; place(frame, p); inputs.forEach((f, i) => { f.value = p.n[i]; }); }
+function toGrid(p) { // boxes line up by their edges so walls meet, everything else by its middle
+  const { n, t } = p, square = t && n[6] % 90 === 0 && !n[7] && !n[8], side = n[6] % 180 !== 0;
+  [[0, side ? 5 : 3], [2, side ? 3 : 5]].forEach(([axis, size]) => { const half = square ? n[size] / 2 : 0; n[axis] = Math.round((n[axis] - half) * 4) / 4 + half; });
+}
+const change = fn => { const p = pieces[sel]; if (p) { fn(p); commit(); } };
+const step = (i, way) => change(p => { const by = i < 6 ? (snap ? 0.25 : 0.05) : snap ? 15 : 1, v = p.n[i] + way * by; // sizes and turns land on the grid, places move by it
+  p.n[i] = snap && i > 2 ? Math.round(v / by) * by : v; if (snap && i > 2 && i < 6) { p.n[i] = Math.max(SMALL, p.n[i]); toGrid(p); } });
+function insert(p) { if (pieces.length >= MOST) return say(`That is the most pieces it can hold (${MOST}).`); pieces.push(p); sel = pieces.length - 1; commit(); }
+function add(k) {
+  const [, size, t, y = 0] = KINDS[k], p = { k, n: [look.x, y, look.z, ...size, 0, 0, 0] }; if (t) p.t = t; toGrid(p);
+  while (pieces.some(o => o.k === k && Math.hypot(o.n[0] - p.n[0], o.n[2] - p.n[2]) < 0.1)) p.n[0] += 0.5;
+  insert(p);
+}
+const twin = () => { const p = structuredClone(pieces[sel]); if (!p) return; const a = p.n[6] * RAD; p.n[0] += Math.cos(a) * p.n[3]; p.n[2] -= Math.sin(a) * p.n[3]; insert(p); }; // lands right beside the first
+const remove = () => { if (pieces[sel]) { pieces.splice(sel, 1); sel = -1; commit(); } };
+
+/* ---------- camera ---------- */
+const look = V(2, 0, 2.5), eye = new T.PerspectiveCamera(50, 1, 0.1, 500), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 500); flat.up.set(0, 0, -1);
+let yaw = 0.45, tilt = 0.95, far = 22, top = false, waiting = false;
+function draw() { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; ren.render(sc, aim()); }); } }
+function aim() {
+  const wide = innerWidth / innerHeight, half = far * 0.47, cam = top ? flat : eye;
+  if (top) { flat.top = half; flat.bottom = -half; flat.right = half * wide; flat.left = -flat.right; flat.position.set(look.x, 250, look.z); }
+  else { eye.aspect = wide; eye.position.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).multiplyScalar(far).add(look); }
+  cam.lookAt(look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); return cam;
+}
+const zoom = k => { far = clamp(far * k, 2, 120); draw(); };
+function slide(dx, dy) { const k = far * 0.94 / innerHeight, a = top ? 0 : yaw, x = -dx * k, z = -dy * k / (top ? 1 : Math.max(0.35, Math.sin(tilt)));
+  look.x = clamp(look.x + Math.cos(a) * x + Math.sin(a) * z, -FAR, FAR); look.z = clamp(look.z - Math.sin(a) * x + Math.cos(a) * z, -FAR, FAR); draw(); }
+const size = () => { ren.setSize(innerWidth, innerHeight, false); draw(); }; addEventListener('resize', size);
+
+/* ---------- mouse and touch ---------- */
+const caster = new T.Raycaster(), fingers = new Map(), level = new T.Plane(V(0, 1, 0)), cv = $('c'); let doing = '', moved, from, hit, grab, base;
+const ray = e => { caster.setFromCamera(new T.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), aim()); return caster; };
+const spread = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+cv.onpointerdown = e => {
+  cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size > 1) { if (doing === 'move' && moved) commit(); doing = 'two'; return; }
+  const h = ray(e).intersectObjects(stuff.children)[0]; let o = h && h.object; while (o && o.parent !== stuff) o = o.parent;
+  hit = o ? stuff.children.indexOf(o) : -1; moved = false; from = { x: e.clientX, y: e.clientY };
+  doing = e.button ? 'slide' : hit >= 0 && hit === sel ? 'move' : top ? 'slide' : 'turn';
+  if (doing === 'move') { grab = h.point.clone(); level.constant = -grab.y; base = [...pieces[sel].n]; }
+};
+cv.onpointermove = e => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  if (doing === 'two' && fingers.size === 2) { const a = spread(); f.x = e.clientX; f.y = e.clientY; const b = spread(); slide(b.x - a.x, b.y - a.y); zoom(a.d / b.d); return; }
+  if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5) return; moved = true;
+  const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+  if (doing === 'slide') slide(dx, dy);
+  if (doing === 'turn') { yaw -= dx * 0.006; tilt = clamp(tilt + dy * 0.006, 0.05, 1.5); draw(); }
+  if (doing === 'move') { const at = ray(e).ray.intersectPlane(level, V()), p = pieces[sel]; if (!at || at.distanceTo(look) > FAR) return; // pointing at the sky
+    p.n[0] = base[0] + at.x - grab.x; p.n[2] = base[2] + at.z - grab.z; if (snap) toGrid(p); place(stuff.children[sel], p); numbers(); draw(); }
+};
+cv.onpointerup = cv.onpointercancel = e => {
+  if (!fingers.delete(e.pointerId)) return; if (doing === 'move' && moved) commit(); else if (!moved && !e.button && e.type === 'pointerup' && (doing === 'turn' || doing === 'slide')) pick(hit);
+  doing = '';
+};
+cv.oncontextmenu = e => e.preventDefault(); cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0012)); }, { passive: false });
+
+/* ---------- buttons ---------- */
+const button = (into, text, click) => { const b = document.createElement('button'); b.textContent = text; b.onclick = click; into.append(b); return b; };
+for (const k in KINDS) button($('add'), KINDS[k][0], () => add(k));
+for (const t in LOOKS) { const b = button($('looks'), t[0].toUpperCase() + t.slice(1), () => change(p => { p.t = t; })); b.dataset.t = t; b.style.backgroundImage = `url(${LOOKS[t].map.image.toDataURL()})`; }
+const inputs = ['Left / right', 'Off the floor', 'Back / front', 'Wide', 'Tall', 'Deep', 'Turn', 'Lean forward', 'Lean sideways'].map((name, i) => {
+  if (i % 3 === 0) { const h = document.createElement('h3'); h.textContent = ['Place (metres)', 'Size (metres)', 'Turn (degrees)'][i / 3]; $('fields').append(h); }
+  const row = document.createElement('div'), label = document.createElement('span'), f = document.createElement('input'); row.className = 'row'; label.textContent = name; row.append(label); $('fields').append(row);
+  button(row, '−', () => step(i, -1)).ariaLabel = name + ' less'; f.type = 'text'; f.inputMode = 'decimal'; f.ariaLabel = name; row.append(f); button(row, '+', () => step(i, 1)).ariaLabel = name + ' more';
+  f.onchange = () => { const v = parseFloat(f.value.replace(',', '.')); if (Number.isFinite(v)) change(p => { p.n[i] = v; }); else numbers(); }; f.onkeydown = e => e.key === 'Enter' && f.blur(); return f;
+});
+const setTop = () => { top = !top; $('top').ariaPressed = top; draw(); };
+$('top').onclick = setTop; $('undo').onclick = undo; $('dup').onclick = twin; $('del').onclick = remove;
+$('snap').onclick = () => { snap = !snap; $('snap').ariaPressed = snap; };
+$('clear').onclick = () => { if (pieces.length && confirm('Remove every piece? You can still press Undo after.')) { pieces = []; sel = -1; commit(); say('All cleared. Undo brings it back.'); } };
+function ask(title, code, loading) { $('ask').textContent = title; $('code').value = code; $('code').readOnly = !loading; $('go').hidden = !loading; $('bad').textContent = ''; $('box').open || $('box').showModal(); $('code').focus(); if (!loading) $('code').select(); }
+$('copy').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(saved); } catch { ok = false; } ask(ok ? 'Copied! Now paste it into the chat.' : 'Press Ctrl+C to copy this, then paste it into the chat.', saved, false); };
+$('load').onclick = () => ask('Paste your shop code here', '', true); $('shut').onclick = () => $('box').close();
+$('go').onclick = () => { try { const list = fromCode($('code').value); pieces = list; sel = -1; commit(); $('box').close(); say('Loaded. Undo brings the old one back.'); } catch (e) { $('bad').textContent = e.message + ' Your shop has not changed.'; } };
+addEventListener('keydown', e => {
+  if ($('box').open || fingers.size || e.target.tagName === 'INPUT' || e.altKey) return; const key = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) { if (key === 'z') { e.preventDefault(); undo(); } return; }
+  const arrow = ['arrowup', 'arrowright', 'arrowdown', 'arrowleft'].indexOf(key);
+  if (arrow >= 0) { const way = (arrow - (top ? 0 : Math.round(yaw / (Math.PI / 2))) % 4 + 8) % 4; step(way % 2 ? 0 : 2, way === 1 || way === 2 ? 1 : -1); } // arrows follow the way you look
+  else if (key === 'pageup') step(1, 1); else if (key === 'pagedown') step(1, -1); else if (key === 'r') step(6, e.shiftKey ? -1 : 1);
+  else if (key === 'd') twin(); else if (key === 'delete' || key === 'backspace') remove(); else if (key === 't') setTop(); else if (key === 'escape') pick(-1); else return;
+  e.preventDefault();
+});
+
+try { pieces = fromCode(localStorage.getItem(KEY)); } catch { pieces = fromCode(JSON.stringify({ shop: 1, pieces: STARTER })); }
+store(); show(); size();
+</script></body></html>
