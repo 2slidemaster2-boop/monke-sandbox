@@ -260,7 +260,7 @@ fur.onBeforeCompile = s => { // each tile repeats inside its own slot of the str
 export const openness = rms => THREE.MathUtils.clamp((rms - 0.015) / 0.125, 0, 1);
 console.assert(openness(0) === 0 && openness(0.01) === 0 && openness(0.05) > 0 && openness(0.05) < openness(0.1) && openness(1) === 1, 'openness is wrong');
 
-const SIZE = 0.7, ARM = SIZE * 1.6, HAND = 0.85, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
+const SIZE = 0.7, ARM = SIZE * 2.3, HAND = 0.85, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
 // the model's fingers point down with the palm back; controllers point forward, thumb up, palm in
 const GRIP = [1, -1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -s, 0), V(0, 0, 1), V(-s, 0, 0))));
 const a = V(), b = V(), c = V(), d = V(), e = V();
