@@ -214,7 +214,7 @@ function vr(dt, fr) {
   if (!VR.init) { VR.init = true; const f = V(0, 0, -1).applyQuaternion(eye.transform.orientation); P.spawn(HD.clone(), P.yaw - Math.atan2(-f.x, -f.z)); }
   if (Math.abs(stick) < 0.4) VR.turned = false; else if (Math.abs(stick) > 0.7 && !VR.turned) { VR.turned = true; P.turn(-Math.sign(stick) * Math.PI / 4); }
   if (mute && !VR.btn) micToggle(); VR.btn = mute;
-  P.step(dt); HQ.copy(P.q).multiply(eye.transform.orientation);
+  P.step(dt); HQ.copy(eye.transform.orientation).premultiply(P.q); // copy first: three's multiply reads _x, which a WebXR orientation lacks, and turns to NaN
 }
 function move(dt, fr) {
   if (VR.on) { if (fr) vr(dt, fr); } else flat(dt);

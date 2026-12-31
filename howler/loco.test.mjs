@@ -1,5 +1,6 @@
 // Self-check for the movement math: node howler/loco.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
@@ -167,4 +168,6 @@ for (let round = 0; round < 60; round++) {
 }
 console.log({ slow, quick, climb: climb.at(-1), deepHead, deepHand, far, high, shapes: shapes.length, shots, bendHead, bendHand, hung: hung + ' of ' + tried, climbed: climbed + ' of ' + slim.length });
 assert.ok(deepHead > 0.05, 'head tunnelled'); assert.ok(deepHand > 0, 'hand tunnelled');
+// a WebXR orientation is not a three Quaternion: multiplying by it gives NaN, which hid the whole avatar in VR
+assert.doesNotMatch(readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /ultiply\([^()]*\.transform\.orientation/, 'copy the orientation into a Quaternion first');
 console.log('movement ok');
