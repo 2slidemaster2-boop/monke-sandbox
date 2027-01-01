@@ -5,7 +5,8 @@ import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
 import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=2'; // also cuts the doorway into the cliff
-import { parse, Orders } from './buddy.js?v=1';
+import { parse, Orders, Line } from './buddy.js?v=2';
+import { tidy } from './ears.js?v=1';
 import { HATS, LINES, Wallet, isHat } from './hats.js?v=2';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
@@ -211,6 +212,12 @@ for (const junk of [null, undefined, 5, {}, ['say x'], '', ';;;\n', '__proto__',
 assert.equal(parse('say ' + 'x'.repeat(5000))[0].text.length, 220); assert.equal(parse('wave;'.repeat(300)).length, 20); assert.equal(parse('say a\u0000b')[0].text, 'a b');
 const orders = new Orders(); assert.deepEqual(orders.add('wave;status;status;jump', 0), ['status']); assert.equal(orders.queue.length, 2); assert.deepEqual(orders.add('dance;stop;spin', 1), ['stop']); assert.deepEqual(orders.queue.map(o => o.verb), ['spin'], 'stop clears what came before');
 for (let i = 0; i < 50; i++) orders.add('wave;wave;wave', 2); assert.equal(orders.queue.length, 20, 'queue limit'); assert.deepEqual(orders.add('status', 3), [], 'rate limit'); assert.deepEqual(orders.add('status', 13), ['status']);
+// two relays: each message once, and an order sent through both runs once, but the same order twice is two orders
+const came = [], line = new Line('ABC234', m => came.push(m)), post = (n, id, message, time = 100) => line.read(JSON.stringify({ event: 'message', id, message, time }), n); line.open = true;
+post(0, 'a', 'wave'); post(0, 'a', 'wave'); post(1, 'b', 'wave', 103); assert.equal(came.length, 1, 'both relays'); post(0, 'c', 'wave', 110); assert.equal(came.length, 2, 'asked again'); post(1, 'd', 'wave', 500); post(1, 'e', 'jump'); assert.equal(came.length, 4);
+for (const junk of ['', 'null', '[]', '{', '{"event":"message"}', '{"event":"message","id":"z","message":{}}']) line.read(junk, 0); assert.equal(came.length, 4); line.open = false; post(0, 'f', 'wave'); assert.equal(came.length, 4, 'deaf when off');
+// what Whisper makes of noise never reaches the chat
+for (const [said, left] of [[' Hi cloud, can you follow me?', 'Hi Claude, can you follow me?'], ['[BLANK_AUDIO]', ''], [' you', ''], ['(wind) ...', ''], ['come here come here come here come here', 'come here'], ['The clouds are nice.', 'The clouds are nice.'], ['No, no.', 'No, no.']]) assert.equal(tidy(said), left);
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {

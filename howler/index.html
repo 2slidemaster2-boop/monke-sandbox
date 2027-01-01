@@ -47,7 +47,7 @@ import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './fore
 import { Land, where, buttons, HOLE } from './shop.js?v=2'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
 import { drawShop } from './shop-look.js?v=3';
 import { Wallet, isHat } from './hats.js?v=2';
-import { Buddy } from './buddy.js?v=1';
+import { Buddy } from './buddy.js?v=2';
 import { Howler, openness } from './howler.js?v=6'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -189,7 +189,9 @@ function thud(loud) { // a soft pat when a hand lands
   if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
   s.buffer = hiss; f.type = 'lowpass'; f.frequency.value = 500; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(mix); s.start(t, Math.random() * 0.3, 0.1);
 }
-const buddy = new Buddy({ Howler, scene: sc, forest, sprite, label, store, feel: () => { thud(0.4); hands.forEach(h => buzz(h, 0.6, 50)); } });
+const buddy = new Buddy({ Howler, scene: sc, forest, sprite, label, store, feel: () => { thud(0.4); hands.forEach(h => buzz(h, 0.6, 50)); },
+  mic: async () => { // talking to Claude: a copy of the voice chat's microphone if that is on, so stopping or muting one leaves the other alone
+    if (!VO.stream || !VO.stream.active) return navigator.mediaDevices.getUserMedia(MIC); const s = VO.stream.clone(); s.getTracks().forEach(t => { t.enabled = true; }); return s; } });
 function flat(dt) {
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), tilt = Q().setFromAxisAngle(V(1, 0, 0), pitch);
   P.headL.set(0, 1, 0);
@@ -289,12 +291,13 @@ function audio() {
 const VO = { stream: null, an: null, busy: false, mute: false, peer: null, calls: new Map(), inn: new Map(), t: 0, mouth: 0, buf: new Float32Array(1024) };
 const micText = () => VO.stream ? VO.mute ? 'Muted' : 'Mic on' : 'Mic off';
 const micSay = () => { sign($('mic'), VO.stream ? VO.mute ? 'Muted, press to unmute' : 'Mic on, press to mute' : 'Turn on voice chat'); sign($('state'), micText()); label(micTag, micText(), 0.025); };
-async function micToggle() { // the only place that asks for the microphone, and only ever from a button press
+const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+async function micToggle() { // the microphone is only ever asked for from a button press: this one, or talking to Claude
   if (VO.busy) return; audio();
   if (VO.stream) { VO.mute = !VO.mute; VO.stream.getAudioTracks().forEach(t => { t.enabled = !VO.mute; }); say(micText()); return micSay(); }
   VO.busy = true;
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const s = await navigator.mediaDevices.getUserMedia(MIC);
     VO.an = ac.createAnalyser(); VO.an.fftSize = 1024; ac.createMediaStreamSource(s).connect(VO.an); VO.stream = s; VO.t = 0; say('Mic on');
     s.getAudioTracks()[0].onended = () => { VO.stream = VO.an = null; VO.mute = false; for (const c of VO.calls.values()) c.close(); VO.calls.clear(); micSay(); };
   } catch (e) { say('No microphone found'); }

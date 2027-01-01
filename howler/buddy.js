@@ -1,4 +1,4 @@
-/* The Claude buddy: a howler that a chat can steer. Its orders come from a topic on ntfy.sh that anybody who knows the
+/* The Claude buddy: a howler that a chat can steer. Its orders come from a topic on ntfy.sh or ntfy.envs.net that anybody who knows the
    code can write to, so they are never trusted: only the words in VERBS do anything, and text is only ever painted on a canvas.
    Nothing is sent or received until the player slaps the orange orb near the start. */
 import * as T from '../cubes/three.module.min.js';
@@ -6,6 +6,7 @@ import { Player, ball, box, capsule, distance } from './loco.js';
 import { shapes, PIT } from './forest.js';
 import { Land, where } from './shop.js?v=2';
 import { slapped } from './hats.js?v=2';
+import { Ears } from './ears.js?v=1';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), M = V(), near = (dt, k) => 1 - Math.exp(-k * dt);
 const POST = V(1.6, 0, 3.4), ORB = ball(V(1.6, 0.68, 3.4), 0.1); shapes.push(Object.assign(capsule(POST, V(1.6, 0.52, 3.4), 0.05), { look: 'post' }));
@@ -31,32 +32,40 @@ export class Orders {
 /* ---------- the line to the chat ---------- */
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 of them, without I, O, 0 and 1
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(n => LETTERS[n % 32]).join('');
-class Line {
-  constructor(code, got) { this.url = 'https://ntfy.sh/howler-claude-' + code.toLowerCase(); this.got = got; this.seen = new Set(); this.sent = {}; this.since = Date.now() / 1000 | 0; this.ok = false; }
-  open() {
-    const es = this.es = new EventSource(this.url + '/sse'), read = e => { if (es === this.es && typeof e.data === 'string') this.read(e.data); };
-    es.addEventListener('open', e => { this.ok = true; read(e); }); es.onmessage = read; es.onerror = () => { this.ok = false; };
-    this.timer = setInterval(async () => { // the stream can go silent on a headset, so now and then ask what was missed
-      if (document.hidden) return; try { const r = await fetch(`${this.url}/json?poll=1&since=${this.since}`, { referrerPolicy: 'no-referrer' }); if (r.ok && es === this.es) for (const l of (await r.text()).split('\n')) this.read(l); } catch (e) { }
-    }, 20000);
+const RELAYS = ['https://ntfy.sh/', 'https://ntfy.envs.net/']; // the second one helps out when the first is busy or refuses; orders may come from either
+export class Line {
+  constructor(code, got) { this.topic = 'howler-claude-' + code.toLowerCase(); this.got = got; this.seen = new Set(); this.once = []; this.sent = {}; this.since = RELAYS.map(() => Date.now() / 1000 | 0); this.good = 0; this.open = false; }
+  start() {
+    this.open = true; this.streams = RELAYS.map((relay, n) => {
+      const es = new EventSource(`${relay}${this.topic}/sse`), read = e => { if (typeof e.data === 'string') this.read(e.data, n); }; es.addEventListener('open', read); es.onmessage = read; return es;
+    });
+    this.timer = setInterval(() => document.hidden || RELAYS.forEach(async (relay, n) => { // a stream can go silent on a headset, so now and then ask what was missed
+      try { const r = await fetch(`${relay}${this.topic}/json?poll=1&since=${this.since[n]}`, { referrerPolicy: 'no-referrer' }); if (r.ok) for (const l of (await r.text()).split('\n')) this.read(l, n); } catch (e) { }
+    }), 20000);
   }
-  read(line) {
-    let d; try { d = JSON.parse(line); } catch (e) { return; } if (!d || typeof d !== 'object') return; if (Number.isInteger(d.time)) this.since = Math.max(this.since, d.time);
-    if (d.event !== 'message' || typeof d.id !== 'string' || this.seen.has(d.id)) return;
-    this.seen.add(d.id); if (this.seen.size > 200) this.seen.delete(this.seen.values().next().value); this.got(d.message);
+  get ok() { return this.open && this.streams.some(es => es.readyState === 1); }
+  read(line, n) {
+    let d; try { d = JSON.parse(line); } catch (e) { return; } if (!this.open || !d || typeof d !== 'object') return; if (Number.isInteger(d.time)) this.since[n] = Math.max(this.since[n], d.time);
+    if (d.event !== 'message' || typeof d.id !== 'string' || typeof d.message !== 'string' || this.seen.has(n + d.id)) return;
+    this.seen.add(n + d.id); if (this.seen.size > 200) this.seen.delete(this.seen.values().next().value);
+    const twin = this.once.findIndex(o => o.n !== n && o.text === d.message && Math.abs(o.time - d.time) < 30); if (twin >= 0) return this.once.splice(twin, 1); // the same order sent through both relays runs once
+    this.once.push({ n, text: d.message, time: d.time }); if (this.once.length > 50) this.once.shift(); this.got(d.message);
   }
-  send(o, lost = () => { }) {
-    const now = performance.now(); if (!this.es || now - this.sent[o.ev] < 1500) return; this.sent[o.ev] = now;
-    fetch(this.url + '-out', { method: 'POST', body: JSON.stringify(o), referrerPolicy: 'no-referrer' }).then(r => r.ok || lost(), lost);
+  async send(o, lost = () => { }) { // starts with the relay that worked last time
+    const now = performance.now(), kind = o.ev + o.how; if (!this.open || now - this.sent[kind] < 1500) return; this.sent[kind] = now;
+    for (const n of [this.good, 1 - this.good]) try { if ((await fetch(`${RELAYS[n]}${this.topic}-out`, { method: 'POST', body: JSON.stringify(o), referrerPolicy: 'no-referrer' })).ok) { this.good = n; return; } } catch (e) { }
+    lost();
   }
-  close() { this.es.close(); this.es = null; clearInterval(this.timer); }
+  close() { this.open = false; this.streams.forEach(es => es.close()); clearInterval(this.timer); }
 }
 
 /* ---------- the howler ---------- */
-const REPLIES = ['Hi Claude!', 'Follow me!', 'Yes', 'No'], ROW = 0.13, WIDE = 0.48, LASTS = { wave: 2, jump: 0.9, dance: 4, spin: 1.1 }; // same order as in signs/quick-replies.png
+const REPLIES = ['Hi Claude!', 'Follow me!', 'Yes', 'No'], ROW = 0.13, WIDE = 0.48, LASTS = { wave: 2, jump: 0.9, dance: 4, spin: 1.1 }, ROWS = [['#c9622c', 0], ['#2d6fb5', 1], ['#2c8a3d', 2], ['#b5342b', 3]], TALK = { idle: ['#7a4fc4', 4], asking: ['#a8791c', 6], recording: ['#e0231a', 5], thinking: ['#a8791c', 6] }; // colour, and which line of signs/quick-replies.png
 export class Buddy {
-  constructor({ Howler, scene, forest, sprite, label, store, feel }) {
+  constructor({ Howler, scene, forest, sprite, label, store, feel, mic }) {
     Object.assign(this, { Howler, scene, sprite, label, store, feel, on: false, held: [-1, -1], last: [], orders: new Orders(), hands: [0, 1].map(() => ({ p: V(), q: new T.Quaternion(), curl: [0.4, 0.5, 0.5] })) });
+    this.ears = new Ears({ mic, trouble: why => this.talk(why, false), heard: text => { this.talk('You: ' + text, false); this.tell(text, 'voice'); },
+      changed: state => { if (!this.on) return; this.draw(); if (state === 'recording') this.talk('I am listening. Press again when you are done.', false); else if (state === 'thinking') this.talk(this.ears.part && this.ears.part < 1 ? `Getting my ears, ${Math.round(this.ears.part * 100)}%. Only the first time.` : 'Thinking about what you said...', false); } });
     const post = new T.Mesh(new T.CylinderGeometry(0.05, 0.065, 0.58, 8), new T.MeshLambertMaterial({ color: '#7a5a3d', flatShading: true })); post.position.copy(POST).setY(0.29);
     this.orb = new T.Mesh(new T.IcosahedronGeometry(0.1, 2), new T.MeshBasicMaterial({ color: '#ff8a2b' })); this.orb.position.copy(ORB.p);
     const name = sprite(); label(name, 'Claude buddy', 0.08); name.position.copy(ORB.p).y += 0.22; forest.add(post, this.orb, name);
@@ -64,25 +73,26 @@ export class Buddy {
   build() {
     this.body = new this.Howler(this.scene); const fur = this.body.skin.material, own = this.body.skin.material = fur.clone(); own.onBeforeCompile = fur.onBeforeCompile; own.color.set('#ff8a4a'); // the same fur, in orange
     this.tag = this.sprite(); this.bubble = this.sprite(); this.P = new Player(new Land(PIT)); this.P.headL.set(0, 1, 0); this.P.handL.forEach(h => h.copy(this.P.headL)); // its real hands stay home, pose() only draws some
-    const c = document.createElement('canvas'), g = c.getContext('2d'), pic = new Image(), map = new T.CanvasTexture(c); c.width = 480; c.height = 256; map.colorSpace = T.SRGBColorSpace;
-    const draw = words => { REPLIES.forEach((r, i) => { g.fillStyle = '#17201c'; g.fillRect(0, i * 64, 480, 64); g.fillStyle = ['#c9622c', '#2d6fb5', '#2c8a3d', '#b5342b'][i]; g.fillRect(5, i * 64 + 4, 470, 56); }); if (words) g.drawImage(pic, 0, 0); map.needsUpdate = true; };
-    draw(); pic.onload = () => draw(true); pic.src = 'signs/quick-replies.png';
-    this.board = new T.Mesh(new T.PlaneGeometry(WIDE, ROW * 4), new T.MeshBasicMaterial({ map, side: T.DoubleSide })); this.scene.add(this.board);
+    const c = document.createElement('canvas'), g = c.getContext('2d'), pic = new Image(), map = new T.CanvasTexture(c); c.width = 480; c.height = 320; map.colorSpace = T.SRGBColorSpace;
+    this.draw = () => { [TALK[this.ears.state], ...ROWS].forEach(([colour, line], i) => { g.fillStyle = '#17201c'; g.fillRect(0, i * 64, 480, 64); g.fillStyle = colour; g.fillRect(5, i * 64 + 4, 470, 56); if (pic.naturalWidth) g.drawImage(pic, 0, line * 64, 480, 64, 0, i * 64, 480, 64); }); map.needsUpdate = true; };
+    pic.onload = this.draw; pic.src = 'signs/quick-replies.png';
+    this.board = new T.Mesh(new T.PlaneGeometry(WIDE, ROW * 5), new T.MeshBasicMaterial({ map, side: T.DoubleSide })); this.scene.add(this.board);
   }
   toggle(at) {
     this.on = !this.on; this.orb.material.color.set(this.on ? '#5fd94a' : '#ff8a2b'); if (!this.body) this.build();
     for (const o of [this.body.g, this.tag]) o.visible = this.on; this.board.visible = false; this.hush();
-    if (!this.on) return this.line.close();
+    if (!this.on) { this.ears.stop(); return this.line.close(); }
     const saved = this.store('howler-claude-code'); this.code = /^[A-HJ-NP-Z2-9]{6}$/.test(saved) ? saved : newCode(); this.store('howler-claude-code', this.code);
     this.orders = new Orders(); this.now = null; this.follow = false; this.beside(at); this.label(this.tag, 'CLAUDE  ' + this.code, 0.09);
     this.line = new Line(this.code, text => { for (const verb of this.orders.add(text, performance.now() / 1000)) if (verb === 'status') this.status(); else { this.now = null; this.follow = false; this.hush(); } });
-    this.line.open(); this.line.send({ ev: 'hello' }); this.talk(`Hi! Tell the chat my code: ${this.code}`);
+    this.draw(); this.line.start(); this.line.send({ ev: 'hello' }); this.talk(`Hi! Tell the chat my code: ${this.code}`);
   }
   get state() { return this.on ? `Claude code ${this.code}${this.line.ok ? '' : ', connecting'}` : ''; }
   status() {
     const at = p => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1) });
     this.line.send({ ev: 'status', area: where(this.you).shop ? 'shop' : this.you.y < -0.5 ? 'cave' : 'forest', player: at(this.you), claude: { ...at(this.P.head), doing: this.now ? this.now.verb : this.follow ? 'follow' : 'idle', queue: this.orders.queue.length } });
   }
+  tell(text, how) { this.line.send({ ev: 'heard', text, how }, () => this.on && this.talk('Sorry, that did not reach the chat.', false)); }
   hush() { this.bubble.visible = false; this.talking = this.reading = 0; if (window.speechSynthesis) speechSynthesis.cancel(); }
   talk(text, aloud = true) { // shown long enough to read at 138 words a minute
     const time = Math.max(2.5, 1.2 + Math.max(text.split(' ').length, text.length / 6) / 2.3), c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 32px system-ui,sans-serif', lines = ['']; g.font = font;
@@ -101,15 +111,16 @@ export class Buddy {
     for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) { const way = V(0, 0, -1.3).applyAxisAngle(UP, face + k * Math.PI / 4), p = at.clone().add(way); if (!W.cast(at, 0.16, way, 1.5) && W.near.every(s => distance(s, p, n) > 0.2)) { spot = p; break; } }
     this.P.spawn(spot, this.P.yaw); this.stall = 0; this.best = 1e9;
   }
-  targets() { // things to slap: the orb, the four answers, the buddy itself
-    const b = this.board, off = ball(V(0, -999, 0), 0), rows = REPLIES.map((r, i) => !this.on || !b.visible ? off : box(V(0, (1.5 - i) * ROW, 0).applyQuaternion(b.quaternion).add(b.position), V(WIDE / 2, ROW / 2 - 0.01, 0.02), b.quaternion));
-    return [where(this.you).forest ? ORB : off, ...rows, this.on ? ball(this.P.head, 0.13) : off];
+  targets() { // things to slap: the orb, the four answers, the buddy itself, and the one to talk
+    const b = this.board, off = ball(V(0, -999, 0), 0), rows = [1, 0, -1, -2, 2].map(y => !this.on || !b.visible ? off : box(V(0, y * ROW, 0).applyQuaternion(b.quaternion).add(b.position), V(WIDE / 2, ROW / 2 - 0.01, 0.02), b.quaternion));
+    return [where(this.you).forest ? ORB : off, ...rows.slice(0, 4), this.on ? ball(this.P.head, 0.13) : off, rows[4]];
   }
   press(i) {
     if (i < 0) return; const t = performance.now(); if (t - this.last[i] < 800) return; this.last[i] = t; this.feel();
     if (i === 0) return this.toggle(this.you);
     if (i === 5) { this.line.send({ ev: 'poke' }); if (!this.now) this.now = { verb: 'jump' }; return; }
-    this.line.send({ ev: 'heard', text: REPLIES[i - 1] }, () => this.on && this.talk('Sorry, that did not reach the chat.', false)); this.talk('You: ' + REPLIES[i - 1], false);
+    if (i === 6) { this.hush(); return this.ears.press(); } // quiet, or it would hear itself
+    this.talk('You: ' + REPLIES[i - 1], false); this.tell(REPLIES[i - 1], 'button');
   }
   click(from, way) { // without a headset: what the dot in the middle of the screen is on
     const all = this.targets(); for (let d = 0; d < 3; d += 0.03) { M.copy(from).addScaledVector(way, d); const p = M.clone(), i = all.findIndex(s => distance(s, p, M) < 0.03); if (i >= 0) return this.press(i); }
@@ -143,7 +154,7 @@ export class Buddy {
     this.tag.position.copy(eye).y += 0.34; if ((this.reading -= dt) <= 0) this.bubble.visible = false; const big = Math.max(1, Math.min(3, far / 2.2)), [w, h] = this.size; this.bubble.scale.set(w * big, h * big, 1); this.bubble.position.copy(eye).y += 0.42 + h * big / 2; // still readable from further away
     // the answers stand still next to it until somebody walks away
     const b = this.board; if (go || far > 3.5) b.visible = false; else if (far > 0.5 && (!b.visible || b.anchor.distanceTo(P.head) > 0.6)) {
-      b.visible = true; b.anchor = P.head.clone(); b.position.copy(P.head).addScaledVector(to, 0.3).add(V(-to.z, 0, to.x).multiplyScalar(-0.62)).y = P.head.y + 0.08; b.rotation.y = Math.atan2(you.x - b.position.x, you.z - b.position.z);
+      b.visible = true; b.anchor = P.head.clone(); b.position.copy(P.head).addScaledVector(to, 0.3).add(V(-to.z, 0, to.x).multiplyScalar(-0.62)).y = P.head.y + 0.1; b.rotation.y = Math.atan2(you.x - b.position.x, you.z - b.position.z);
     }
   }
 }
