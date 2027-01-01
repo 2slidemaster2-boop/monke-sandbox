@@ -1,12 +1,13 @@
 // Self-check for the movement math: node howler/loco.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Vector3, Camera } from '../cubes/three.module.min.js';
-import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=7';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=7';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=9'; // also cuts the doorway into the cliff
-import { parse, Orders, Line } from './buddy.js?v=10';
-import { advance, MARKS, PLANKS } from './menu.js?v=7';
+import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
+import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=8';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=8';
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=10'; // also cuts the doorway into the cliff
+import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=1';
+import { parse, Orders, Line } from './buddy.js?v=11';
+import { advance, MARKS, PLANKS } from './menu.js?v=8';
 import { behind } from './mirror.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
@@ -45,28 +46,36 @@ for (const walls of [[], [box(V(0, 1, -0.7), V(2, 2, 0.1)), box(V(0, 1, 0.7), V(
 }
 p = make(); p.reach = 1.8; p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, 1, -0.3)); run(p, 60); { run(p, 30, k => p.handL.forEach(h => h.setY(1 - 0.41 * k))); const from = p.head.z; run(p, 30, k => p.handL.forEach(h => h.setZ(-0.3 + 0.5 * k))); near(p.head.z, from - 0.9, 0.1, 'a pull goes 1.8 times as far'); }
 
-// flying: goes where it is told, stops at walls, and letting go is just falling, even with both hands dragged into a wall
-p = make([box(V(0, 5, -4), V(5, 9, 0.2))]); run(p, 20); p.fly = V(0, 4, -4); run(p, 36); assert.ok(p.vel.distanceTo(p.fly) < 0.6 && p.head.y > 1.3, 'flies'); p.fly = V(0, 1, -6);
-run(p, 150, () => p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.9, -0.8))); near(p.head.z, -3.65, 0.01, 'stopped by the wall'); p.fly = null; { let fast = 0, out = -9; const v = p.vel.length(), y = p.head.y; run(p, 40, k => { fast = Math.max(fast, Math.hypot(p.vel.x, p.vel.z), p.vel.y); out = Math.max(out, p.head.z); }); assert.ok(fast <= v + 0.01 && out < -3.5 && p.head.y < y - 0.5, `let go at ${v}: ${fast} ${out}`); }
-rest(p); run(p, 300); near(p.head.y, 0.49, 0.01, 'and lands'); assert.ok(p.loose.every(l => !l), 'hands work again');
-// what the mods use up. 3 s in the air, and only real ground brings it back: not the air, not an own platform, not a wall
-{ const full = TUNE.fuel; assert.deepEqual(full, { fly: 3, 'sticky-walls': 5, platforms: 5 }); p = make(); run(p, 20); let flown = 0, y = 0, top = 0; run(p, 300, () => { p.fly = V(0, 2.5, 0); top = Math.max(top, p.head.y); if (p.fuel.fly > 0) flown += dt; else if (!y) y = p.head.y; });
-  near(flown, 3, 0.03, 'flying time'); assert.ok(y > 5 && y < 8.1 && top < 8.5, 'slowly ' + y); p = make([], V(0, 9, 0)); p.fuel = { fly: 0, 'sticky-walls': 0, platforms: 1 }; p.fly = V(0, 5, 0); run(p, 1); assert.ok(!p.fly && p.vel.y < 0, 'empty');
+// flapping: every flap lifts, a strong one more, sideways it stays slow, between them the body glides down, and landing ends it
+{ const rise = strong => { p = make(); run(p, 20); p.winged = true; assert.ok(p.flap(strong, V(9, 0, 0)) && p.fuel.fly === 5); let top = 0; run(p, 60, () => { top = Math.max(top, p.head.y); }); return top; }, weak = rise(0), full = rise(1);
+  assert.ok(weak > 0.9 && full > weak + 0.8 && full < 3, `flaps ${weak} ${full}`); assert.ok(Math.hypot(p.vel.x, p.vel.z) < 3.01, 'slow'); p = make([], V(0, 9, 0)); p.winged = true; p.flap(0.5); run(p, 200); near(p.vel.y, -TUNE.glide[0], 0.01, 'glides'); p.fuel.fly = 0; run(p, 60); near(p.vel.y, -TUNE.glide[1], 0.01, 'on bare sticks faster');
+  p.winged = false; run(p, 20); assert.ok(p.vel.y < -4, 'and falls without'); run(p, 200); assert.ok(!p.soar && p.fuel.fly === 6); assert.ok(!p.flap(1), 'no wings'); }
+// a flap is both arms swung down together, once until they come up again
+{ const go = list => { const f = new Flaps(); return list.flatMap(([l, r, frames]) => Array.from({ length: frames }, () => f.update([V(0, l, 0), V(0, r, 0)], dt))).filter(k => k >= 0); };
+  assert.equal(go([[-3, -3, 30], [3, 3, 20], [-3, -3, 30]]).length, 2); assert.deepEqual(go([[-3, 0.5, 60], [0.5, -3, 60], [-0.8, -0.8, 90], [0, 0, 60], [-4, -4, 2]]), [], 'one arm, slow or short'); assert.ok(go([[-5, -5, 20]])[0] > go([[-2, -2, 20]])[0], 'harder is stronger'); }
+
+// what the mods use up. 6 flaps, and only real ground brings it back: not the air, not an own platform, not a wall
+{ const full = TUNE.fuel; assert.deepEqual(full, { fly: 6, 'sticky-walls': 5, platforms: 5 }); p = make([], V(0, 9, 0)); p.winged = true; let flaps = 0, top = 0; for (let c = 0; c < 9; c++) { flaps += p.flap(1); run(p, 30, () => { top = Math.max(top, p.head.y); }); } assert.equal(flaps, 6, 'flaps'); assert.ok(top > 14 && top < 20, 'as high as ' + top);
+  p = make([], V(0, 9, 0)); p.fuel = { fly: 0, 'sticky-walls': 0, platforms: 1 }; p.winged = true; assert.ok(!p.flap(1), 'empty');
   p.slab(p.head.clone().setY(p.head.y - 0.5)); run(p, 100); assert.ok(p.grounded && p.head.y > 8, 'stands on its platform'); assert.deepEqual(p.fuel, { fly: 0, 'sticky-walls': 0, platforms: 0 }, 'which fills nothing'); assert.ok(!p.slab(p.head), 'none left');
   run(p, 176); assert.equal(p.fuel.fly, 0, 'nor does falling'); run(p, 200); assert.deepEqual(p.fuel, full, 'the ground does'); let made = 0; p = make([], V(0, 9, 0)); for (let i = 0; i < 9; i++) made += !!p.slab(p.head); assert.equal(made, 5, 'platforms');
-  p = make(); p.fuel.fly = 0; run(p, 20); assert.equal(p.fuel.fly, 3); p = make([], V(0, 1, 0)); p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.2, 0)); p.fuel.fly = 0; run(p, 40); assert.ok(!p.grounded && p.fuel.fly === 3, 'standing on the hands counts'); }
+  p = make(); p.fuel.fly = 0; run(p, 20); assert.equal(p.fuel.fly, 6); p = make([], V(0, 1, 0)); p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.2, 0)); p.fuel.fly = 0; run(p, 40); assert.ok(!p.grounded && p.fuel.fly === 6, 'standing on the hands counts'); }
 
 const reachOut = (i, y, z) => p.handL[i].set(i ? 0.2 : -0.2, y, z);
-// the cliffs' three bands: an ordinary hand holds on the lowest, slides slowly down the blue one without ever standing still, and finds nothing at all on the red one
+// the cliffs' three bands: an ordinary hand holds on the lowest, skates down the blue one and can only shove off it, and finds nothing at all on the red one
 { const cliff = bands(box(V(0, 7, 2), V(60, 9, 3))), lean = Math.tan(8 * Math.PI / 180), face = y => -1 + lean * Math.min(y, 8) - Math.max(0, y - 12) * Math.tan(15 * Math.PI / 180), at = (y, sticky) => { p = make(cliff, V(0, y, face(y) - 0.55)); p.sticky = sticky; p.spawn(p.head.clone(), Math.PI); };
   const hang = (y, sticky) => { at(y, sticky); run(p, 8, k => reachOut(1, 1.1, -0.65 * k)); run(p, 72); const from = p.head.y; run(p, 72); return from - p.head.y; };
-  near(hang(5, false), 0, 0.01, 'the lowest holds'); assert.ok(p.head.y > 1, 'in the air'); near(hang(11, false), 0.9, 0.1, 'blue slides'); hang(13, false); assert.ok(p.head.y < 1, 'red drops'); hang(13, true); assert.ok(p.head.y < 1, 'sticky hands do not hold on what hangs over either');
-  // sticky hands slide down too when nobody moves, never climb like a spider, run out after 5 s, and let go when pulled back
-  for (const y of [5, 11]) { near(hang(y, true), TUNE.sag, 0.2, 'no hanging still'); near(p.fuel['sticky-walls'], 5 - 150 * dt, 0.15, 'for a price'); } const v = p.head.y; run(p, 6, k => reachOut(1, 1.1, -0.65 + 0.4 * k)); run(p, 20); assert.ok(p.head.y < v - 0.3, 'lets go');
+  near(hang(5, false), 0, 0.01, 'the lowest holds'); assert.ok(p.head.y > 1, 'in the air'); at(11.5, false); run(p, 8, k => reachOut(1, 1.1, -0.58 * k)); run(p, 35); near(p.vel.y, -2.5, 0.2, 'blue slides'); at(11, false); run(p, 8, k => reachOut(1, 1.3, -0.58 * k)); p.vel.x = 2; run(p, 6); assert.ok(p.vel.x > 1.9 && p.vel.y < -1, 'no brake');
+  const shove = y => { at(y, false); run(p, 6, k => reachOut(1, 1.3, -0.6 * k)); let up = -9; run(p, 10, k => { reachOut(1, 1.3 - 0.4 * k, -0.5); up = Math.max(up, p.vel.y); }); return up; }; near(shove(11), TUNE.stride.shove, 0.01, 'blue can be shoved'); assert.ok(shove(13.2) < 0, 'red cannot'); hang(13, false); assert.ok(p.head.y < 1, 'red drops'); hang(13, true); assert.ok(p.head.y < 1, 'sticky hands do not hold on what hangs over either');
+  // sticky hands are for running: one that only rests on a wall holds nothing, and it still costs fuel
+  for (const y of [5, 11]) { at(y, true); run(p, 8, k => reachOut(1, 1.1, -0.65 * k)); run(p, 30); assert.ok(p.head.y < y - 1, 'no hanging'); assert.ok(p.fuel['sticky-walls'] < 4.9, 'for a price'); }
   at(9, true); run(p, 10, k => reachOut(1, 1.3, -0.7 * k)); for (let c = 0; c < 9; c++) { const i = c % 2, o = 1 - i; run(p, 24, k => { reachOut(o, 1.3 - 0.6 * k, -0.68); reachOut(i, 0.7 + 0.6 * k, -0.3); }); run(p, 8, k => reachOut(i, 1.3, -0.3 - 0.4 * k)); } assert.ok(p.head.y < 10, 'climbed to ' + p.head.y);
-  // but running along with one hand after the other is easy, while the fuel lasts: nearly level, and quick
-  const wallRun = (y, sticky) => { at(y, sticky); p.spawn(p.head.clone().setZ(face(y) - 0.4), -Math.PI / 2); p.vel.set(3, 1, 0); for (let c = 0; c < 7; c++) { run(p, 24, k => p.handL[1].set(0.5, 1.1 - 0.25 * k, -0.35 + 0.7 * k)); run(p, 16, k => p.handL[1].set(0.15 + 0.35 * Math.max(0, k * 2 - 1), 1.1, 0.35 - 0.7 * k)); } return [p.head.x, p.head.y - y]; };
-  for (const y of [4, 11]) { const [far, up] = wallRun(y, true); assert.ok(far > 7 && up > -0.6 && up < 1, `wall run ${far} ${up}`); } assert.ok(wallRun(4, false)[1] < -3, 'not without the mod'); at(4, true); p.fuel['sticky-walls'] = 0; p.floor = false; run(p, 1); assert.equal(p.wall(V(0, 4, face(4) - 0.05), p.sticky && p.fuel['sticky-walls'] > 0), null, 'empty');
+  // one hand after the other runs along, nearly level and quick. A hand held against the wall, or dragged along once, does not keep the height, nor does stopping
+  const start = (y, sticky) => { at(y, sticky); p.spawn(p.head.clone().setZ(face(y) - 0.4), -Math.PI / 2); p.vel.set(4, 1, 0); }, stroke = (i, k) => k < 0.5 ? p.handL[i].set(0.5, 1, 0.3 - 1.2 * k) : p.handL[i].set(0.15, 1, -0.3 + 1.2 * (k - 0.5)), swing = (i, k) => { stroke(i, k); p.handL[i].z *= -1; };
+  const wallRun = (y, sticky, n = 7) => { start(y, sticky); for (let c = 0; c < n; c++) run(p, 36, k => { swing(0, k % 1); swing(1, (k + 0.5) % 1); }); return [p.head.x, p.head.y - y]; };
+  for (const y of [4, 8.5]) { const [far, up] = wallRun(y, true); assert.ok(far > 9 && up > -0.5 && up < 3, `wall run ${far} ${up}`); } assert.ok(wallRun(4, false)[1] < -3, 'not without the mod');
+  for (const pose of [() => p.handL[1].set(0.5, 1, 0), k => p.handL[1].set(0.5, 1, -0.35 + 0.7 * k)]) { start(6, true); run(p, 90, pose); assert.ok(p.head.y < 3, 'one hand on the wall glides at ' + p.head.y); }
+  wallRun(6, true, 3); const high = p.head.y; rest(p); run(p, 40); assert.ok(p.head.y < high - 1, 'stop and fall'); at(4, true); p.fuel['sticky-walls'] = 0; p.floor = false; run(p, 1); assert.equal(p.wall(V(0, 4, face(4) - 0.05), p.sticky && p.fuel['sticky-walls'] > 0), null, 'empty');
   // no band catches a hand that is dragged over the seams, up or down
   for (const [from, to] of [[6.5, 13.3], [13.3, 6.5]]) { at(from, false); let worst = 9; const u = Math.sign(to - from); for (let y = from; (to - y) * u > 0; y += u * 0.03) { p.world.focus(V(0, y, face(y))); const a = V(0.1, y, face(y) - 0.08), hit = p.slideCast(a, TUNE.handR, V(0, u * 0.03, 0), TUNE.precision, 1); worst = Math.min(worst, hit ? (hit.y - y) * u : 0.03); } assert.ok(worst > 0.02, 'snags ' + worst); }
   at(7, false); run(p, 6, k => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 1, -0.4 * k))); run(p, 6, k => p.handL.forEach(h => h.setZ(-0.4 - 0.5 * k))); assert.ok(p.vel.z < -1, 'pushes off ' + p.vel.z); }
@@ -178,8 +187,8 @@ for (const s of shapes.filter(s => ['rock', 'caverock', 'bark', 'pillar'].includ
 }
 
 // all the other mods at once, switched on and off at random moments
-function mess(round, i) { p.fuel = { ...TUNE.fuel }; // never empty, so wilder than anybody can
-  p.sticky = round % 3 === 1 && i % 150 > 40; if (i % 60 === 0) p.fly = round % 4 === 2 && i % 120 ? dir().multiplyScalar(6) : null; if (!i) p.world.extra = [];
+function mess(round, i) { p.fuel = { ...TUNE.fuel, fly: p.fuel.fly }; // never empty, so wilder than anybody can. Only flaps run out, or it would fly over the invisible walls
+  p.sticky = round % 3 === 1 && i % 150 > 40; p.winged = round % 4 === 2; if (i % 20 === 0) p.flap(1, dir().multiplyScalar(6)); if (!i) p.world.extra = [];
   if (round % 3 === 2 && i % 25 === 0) p.slab(p.hands[i / 25 % 2]);
 }
 // the well: float at the surface, paddle, dive, climb out
@@ -307,12 +316,22 @@ let out = 0, over = 0;
 for (let k = 0; k < 96; k++) {
   const a = k / 96 * Math.PI * 2, u = V(Math.sin(a), 0, Math.cos(a)), h = 3 + k % 7 * 4; p = new Player(world); p.headL.set(0, 1, 0); rest(p); let r = 41.5, from; do from = u.clone().multiplyScalar(r).setY(h); while ((r -= 0.5) > 30 && shapes.some(s => distance(s, from, n) < 0.3)); p.spawn(from, a + Math.PI); const to = [V(), V()]; p.reach = k % 2 ? 1.8 : 1;
   run(p, 500, (_, i) => {
-    p.fuel = { ...TUNE.fuel }; p.sticky = k % 3 > 0; p.fly = i % 200 < (k % 3 === 1 ? 60 : 150) ? u.clone().multiplyScalar(6).add(V(0, rnd(-1, 5), 0)).addScaledVector(V(u.z, 0, -u.x), rnd(-6, 6)) : null; if (k % 4 === 3 && i % 25 === 0) p.slab(p.hands[i / 25 % 2]);
+    p.fuel = { ...TUNE.fuel }; p.sticky = k % 3 > 0; p.winged = true; if (i % 12 === 0 && p.head.y < 42) p.flap(rnd(0, 1), u.clone().multiplyScalar(3).addScaledVector(V(u.z, 0, -u.x), rnd(-3, 3))); if (k % 4 === 3 && i % 25 === 0) p.slab(p.hands[i / 25 % 2]);
     if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((q, j) => q.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.addScaledVector(u, 12);
     if (!where(p.head).shop) out = Math.max(out, Math.hypot(p.head.x, p.head.z)); over = Math.max(over, p.head.y);
   }); world.extra = [];
 }
 console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${out} ${over}`);
+// pieces of a mod fly in, stay, burn and are gone again, whenever they are switched
+{ const sc = new Scene(), bits = new Bits(sc), geo = new BoxGeometry(), home = (i, o) => o.p.set(i, 5, 0), from = (i, a, q) => { a.set(i, 5, 9); q.identity(); }; let landed = 0; const o = new Parts(sc, geo, 3, bits, () => landed++), go = secs => { for (let t = 0; t < secs; t += dt) { o.update(dt, home, from); bits.update(dt); } };
+  go(0.1); assert.ok(!o.mesh.visible && !o.on); o.come(0.5, i => i * 0.1); go(0.3); assert.ok(o.mesh.visible && !o.on && !landed); go(0.6); assert.ok(o.on && landed === 3); near(o.list[2].p.distanceTo(V(2, 5, 0)), 0, 1e-9, 'in place'); o.burn(0.3); go(0.2); assert.ok(o.on); go(0.2); assert.ok(!o.on && o.list[0].black); go(1); assert.ok(!o.mesh.visible); go(1); assert.ok(!bits.mesh.visible, 'nothing left to draw');
+  o.come(0.5); go(0.2); o.burn(0.3); go(1.5); assert.ok(!o.mesh.visible); o.come(0.5); go(0.7); assert.ok(o.on); for (let i = 0; i < 999; i++) bits.add(V(), V(), 1, 1, '#fff', '#fff', 0); assert.equal(bits.list.length, 150);
+  // friends' platforms: what I say comes out the same, junk does not, and nobody can fill the forest with them
+  p = make([], V(3, 4, 5)); p.setYaw(1.2); const s = p.slab(p.head); s.n = 7; const said = sayPlanks([s]), [back] = readPlanks(JSON.parse(JSON.stringify(said)), p.head); assert.ok(back.n === 7 && back.p.distanceTo(s.p) < 0.002 && back.q.angleTo(s.q) < 0.002);
+  for (const junk of [null, 5, 'x', {}, [1], [[1, 2, 3]], [['1', 0, 0, 0, 0]], [[1, NaN, 0, 0, 0]], [[1, 1e9, 0, 0, 0]], [[1, null, 0, 0, 0]], [[-1, 0, 0, 0, 0]], [[0.5, 0, 0, 0, 0]], [{ length: 5 }]]) assert.deepEqual(readPlanks(junk, V()), [], JSON.stringify(junk)); assert.equal(readPlanks(Array(99).fill(said[0]), p.head).length, 2);
+  const all = new Planks(sc, geo, new MeshBasicMaterial(), geo.clone().setAttribute('color', geo.attributes.position), () => {}), friend = { at: { hands: [{ p: V() }, { p: V(3, 4, 5) }] } }, tick = secs => { for (let t = 0; t < secs; t += dt) all.update(dt); };
+  all.hear(friend, [back]); all.hear(friend, [back]); assert.equal(all.list.length, 1); tick(1); assert.ok(all.wood.count === 1 && !all.list[0].gone); all.hear(friend, []); tick(0.1); assert.ok(all.list[0].gone); tick(1.1); assert.ok(!all.list.length && !all.wood.visible); all.hear(friend, [{ ...back, n: 8 }]); tick(3.6); assert.ok(all.list[0].gone, 'falls by itself if they never say so');
+  for (let n = 0; n < 500; n++) all.hear(friend, [{ ...back, n: 100 + n }]); assert.ok(all.list.length <= 8, 'a few at a time ' + all.list.length); }
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {

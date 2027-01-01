@@ -269,7 +269,13 @@ console.assert(openness(0) === 0 && openness(0.01) === 0 && openness(0.05) > 0 &
 const SIZE = 1, ARM = 1.6, HAND = 1.05, FLIP = new THREE.Quaternion(0, 1, 0, 0), DOWN = V(0, -1, 0);
 // the model's fingers point down with the palm back; controllers point forward, thumb up, palm in
 const GRIP = [1, -1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -s, 0), V(0, 0, 1), V(-s, 0, 0))));
-const a = V(), b = V(), c = V(), d = V(), e = V();
+const a = V(), b = V(), c = V(), d = V(), e = V(), bend = new THREE.Quaternion(), back = new THREE.Quaternion();
+
+const mitts = at.arms.flatMap(a => [a.hand, ...a.digits.flat()]), glove = new THREE.BufferGeometry(); // only the hands, for a second skin over them
+for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) glove.setAttribute(n, geo.attributes[n]);
+const isMitt = (_, i, all) => mitts.includes(geo.attributes.skinIndex.getX(all[i - i % 3])), bare = new THREE.BufferGeometry(); // and everything but the hands
+for (const n in geo.attributes) bare.setAttribute(n, geo.attributes[n]);
+glove.setIndex([...geo.index.array].filter(isMitt)); bare.setIndex([...geo.index.array].filter((...a) => !isMitt(...a)));
 
 export class Howler {
   constructor(scene) {
@@ -283,9 +289,14 @@ export class Howler {
     if (i === this.worn) return; this.worn = i; if (this.hat) this.hat.removeFromParent();
     this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, INK) : null; if (this.hat) this.b[at.head].add(this.hat);
   }
+  get handColour() { return '#b48f58'; } // m.fur
+  gloved(on) { this.skin.geometry = on ? bare : geo; }
+  glove(material) { const o = new THREE.SkinnedMesh(glove, material); o.frustumCulled = false; this.g.add(o); o.bind(this.skin.skeleton, new THREE.Matrix4()); return o; }
+  limb(i) { return [at.arms[i].upper, at.arms[i].fore].map(n => this.b[n]); }
+  tip(i, n, to) { const o = this.b[at.arms[i].digits[n][1]]; o.updateWorldMatrix(true, false); return to.set(0, -0.06, 0).applyMatrix4(o.matrixWorld); } // the end of a finger
   arm(i) { return [at.arms[i].fore, at.arms[i].hand].map(n => this.b[n].position); } // elbow and wrist
   firstPerson(on) { this.face.visible = !on; this.b[at.head].scale.setScalar(on ? 1e-4 : 1.18 * SIZE); }
-  // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle] }] left then right, mouth 0..1
+  // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle], sway: how soft fingers bend, if they are }] left then right, mouth 0..1
   pose(eye, look, hands, mouth, dt) {
     const B = this.b, H = B[at.head], O = B[at.body];
     H.position.copy(a.set(0, -0.02, 0.09).multiplyScalar(SIZE).applyQuaternion(look)).add(eye); H.quaternion.copy(look).multiply(FLIP);
@@ -305,6 +316,7 @@ export class Howler {
         bone.position.copy(from); bone.quaternion.setFromUnitVectors(DOWN, e.subVectors(end, from).normalize()); bone.scale.set(1.3, len, 1.3);
       }
       setCurl(m.digits.map(d => d.map(n => B[n])), s, h.curl);
+      if (h.sway) { bend.setFromUnitVectors(DOWN, e.copy(h.sway).applyQuaternion(back.copy(B[m.hand].quaternion).invert()).add(DOWN).normalize()); for (const d of m.digits) for (const n of d) B[n].quaternion.premultiply(bend); }
     });
     this.mouth = THREE.MathUtils.damp(this.mouth, mouth, mouth > this.mouth ? 30 : 14, dt);
     this.face.material.map = howl[Math.round(this.mouth * (howl.length - 1))]; this.face.morphTargetInfluences[0] = this.mouth;

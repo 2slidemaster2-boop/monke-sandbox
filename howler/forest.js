@@ -1,6 +1,6 @@
 /* The map as plain solid shapes. index.html draws exactly these, so what you see is what you can grab. */
 import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
-import { ball, capsule, box, distance } from './loco.js?v=7';
+import { ball, capsule, box, distance } from './loco.js?v=8';
 
 const V = (x, y, z) => new Vector3(x, y, z);
 let seed = 4242; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
@@ -132,7 +132,7 @@ export function bands(s, y = 0, front = -1) {
     const q = s.q.clone().multiply(new Quaternion().setFromEuler(new Euler(-front * lean * Math.PI / 180, 0, 0))), tall = (to - edge.y) / Math.cos(lean * Math.PI / 180);
     const o = Object.assign(box(V(0, (tall - low) / 2, -front * z).applyQuaternion(q).add(edge), V(x, (tall + low) / 2, z), q), { look: 'cliff', ...more }); edge.add(V(0, tall, 0).applyQuaternion(q)); return o;
   };
-  return [band(BLUE, 8, y ? 0 : 2), band(RED, 0, 1, { sag: 0.9, tint: [0.72, 0.95, 1.6] }), band(crest, -15, 1, { slick: true, tint: [1.55, 0.72, 0.66] }), band(crest + 40, 0, 1, { look: 'sky', slick: true })];
+  return [band(BLUE, 8, y ? 0 : 2), band(RED, 0, 1, { sag: 2.5, tint: [0.72, 0.95, 1.6] }), band(crest, -15, 1, { slick: true, tint: [1.55, 0.72, 0.66] }), band(crest + 40, 0, 1, { look: 'sky', slick: true })];
 }
 // the well in the clearing, and the flooded cave under it. A ring of boxes leaves exactly a many-sided hole in the middle
 export const PIT = { x: -2.6, z: -5, r: 18.5, level: -0.3, hole: 0.95, wide: 16, roof: -3, floor: -14 };
