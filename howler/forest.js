@@ -1,6 +1,6 @@
 /* The map as plain solid shapes. index.html draws exactly these, so what you see is what you can grab. */
 import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
-import { ball, capsule, box, distance } from './loco.js?v=6';
+import { ball, capsule, box, distance } from './loco.js?v=7';
 
 const V = (x, y, z) => new Vector3(x, y, z);
 let seed = 4242; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);
@@ -122,13 +122,17 @@ for (let i = 0, n = 32; i < n; i++) { // cliffs all round
   const a = i / n * Math.PI * 2, h = rnd(7, 11);
   add('cliff', box(V(Math.sin(a) * (EDGE + 2), h - 2, Math.cos(a) * (EDGE + 2)), V(5.4, h, rnd(2.4, 3.4)), new Quaternion().setFromEuler(new Euler(0, a + rnd(-0.12, 0.12), 0))));
 }
-/* A cliff leaning away from the clearing, from height y up, with its front edge staying where it is. shop.js does this last of all,
-   because the doorway is cut into upright cliffs. front: which way its front looks. What is above it is invisible and goes straight up, so nobody gets over it. */
-export function leanBack(s, y = 0, front = -1, wider = 1.15) {
-  const LEAN = 17 * Math.PI / 180, SKY = 20, { x, y: h, z } = s.half, q = s.q.clone().multiply(new Quaternion().setFromEuler(new Euler(-front * LEAN, 0, 0)));
-  const half = V(x * wider, h, z), foot = V(0, 0, front * z).applyQuaternion(s.q).add(s.p).setY(y), p = V(0, s.p.y - y, -front * z).applyQuaternion(q).add(foot); // wider, as the ring is wider at the top
-  const edge = V(0, h, front * z).applyQuaternion(q).add(p);
-  return [Object.assign(box(p, half, q), { look: 'cliff', slick: true }), Object.assign(box(V(0, SKY - 1, -front * 3).applyQuaternion(s.q).add(edge), V(x * wider, SKY, 3), s.q), { look: 'sky', slick: true })];
+/* A cliff from height y up, as three bands on top of each other, with its front edge staying where it is at y: a large one leaning back a little,
+   a blue upright one that hands slowly slide down, and a red one leaning inwards that they cannot hold at all. shop.js does this last of all, because the
+   doorway is cut into upright cliffs. front: which way its front looks. What is above it is invisible and goes straight up, so nobody gets over it. */
+export const BLUE = 8, RED = 12;
+export function bands(s, y = 0, front = -1) {
+  const { x, z } = s.half, crest = RED + 1.5 + (s.p.y + s.half.y - 12) / 4, edge = V(0, 0, front * z).applyQuaternion(s.q).add(s.p).setY(y); // 12 to 20 m tall cliffs end up 13.5 to 15.5
+  const band = (to, lean, low, more) => { // from edge up to there. low: how much further down it goes, hidden behind the one below
+    const q = s.q.clone().multiply(new Quaternion().setFromEuler(new Euler(-front * lean * Math.PI / 180, 0, 0))), tall = (to - edge.y) / Math.cos(lean * Math.PI / 180);
+    const o = Object.assign(box(V(0, (tall - low) / 2, -front * z).applyQuaternion(q).add(edge), V(x, (tall + low) / 2, z), q), { look: 'cliff', ...more }); edge.add(V(0, tall, 0).applyQuaternion(q)); return o;
+  };
+  return [band(BLUE, 8, y ? 0 : 2), band(RED, 0, 1, { sag: 0.9, tint: [0.72, 0.95, 1.6] }), band(crest, -15, 1, { slick: true, tint: [1.55, 0.72, 0.66] }), band(crest + 40, 0, 1, { look: 'sky', slick: true })];
 }
 // the well in the clearing, and the flooded cave under it. A ring of boxes leaves exactly a many-sided hole in the middle
 export const PIT = { x: -2.6, z: -5, r: 18.5, level: -0.3, hole: 0.95, wide: 16, roof: -3, floor: -14 };

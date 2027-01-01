@@ -30,7 +30,7 @@ export const TUNE = {
   headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
   shoulder: 0.3, grow: 1.6,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
-  letGo: 0.1, leap: 2.5, slab: [0.3, 0.02, 0.21], slabLast: 3, slabMost: 2, // nor are sticky hands, which let go when pulled back this far or at this speed, and platforms (half sizes, seconds until they fall, and how many hold at once)
+  letGo: 0.1, leap: 2.5, sag: 1.2, run: 1.5, drag: 0.8, slab: [0.3, 0.02, 0.21], slabLast: 3, slabMost: 2, // nor are hands that run along walls, which let go when pulled back this far or at this speed, slide down this fast unless the body is this quick, and lose speed at this rate, and platforms (half sizes, seconds until they fall, and how many hold at once)
   fuel: { fly: 3, 'sticky-walls': 5, platforms: 5 },       // seconds in the air, seconds on a wall and how many platforms, until the next time on real ground
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
@@ -143,7 +143,7 @@ export class Player {
     this.touching = [false, false]; this.grounded = false; this.wet = 0; this.arms = [V(), V()];
     this.reach = 1; this.long = [1, 1]; // how long the arms should be, and how long each is by now
     this.fly = null; this.loose = [false, false]; // the speed to fly at. Loose hands touch without moving the body: both in flight, and after it until they are free
-    this.sticky = false; this.grip = [null, null]; this.slabs = []; // what each hand sticks to, { s, n }, and the platforms that have not fallen yet
+    this.sticky = false; this.grip = [null, null]; this.slabs = []; // the wall each hand runs along, { s, n }, and the platforms that have not fallen yet
     this.fuel = { ...TUNE.fuel }; this.floor = false; // what is left for the mods, and whether the body is on something other than its own platforms
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
@@ -198,9 +198,9 @@ export class Player {
     if (!(this.fuel.fly > 0)) this.fly = null;
     this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); if (this.fly) { this.loose = [true, true]; this.grip = [null, null]; } this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.burn(dt);
   }
-  // flying and hanging on a wall use up fuel. Standing on real ground, on the feet or the hands, brings all of it back
+  // flying and running along a wall use up fuel. Standing on real ground, on the feet or the hands, brings all of it back
   burn(dt) {
-    const F = this.fuel, stuck = this.grip.some(g => g && g.n.y <= 0.7), real = i => { const g = this.touching[i] && !this.loose[i] && this.nearest(this.hands[i]); return g && g.n.y > 0.7 && !this.slabs.includes(g.s); };
+    const F = this.fuel, stuck = this.sticky && F['sticky-walls'] > 0 && this.grip.some(g => g), real = i => { const g = this.touching[i] && !this.loose[i] && this.nearest(this.hands[i]); return g && g.n.y > 0.7 && !this.slabs.includes(g.s); };
     if (this.fly) F.fly = Math.max(0, F.fly - dt); if (stuck) F['sticky-walls'] = Math.max(0, F['sticky-walls'] - dt);
     if (!this.fly && !stuck && Object.keys(F).some(k => F[k] < TUNE.fuel[k]) && (this.floor || real(0) || real(1))) Object.assign(F, TUNE.fuel);
   }
@@ -250,21 +250,27 @@ export class Player {
     if (v > 0 && !this.fly) this.vel.multiplyScalar(Math.max(0, 1 + TUNE.friction * into / v));
   }
 
-  // the way off a surface too smooth to hold: the leaning cliffs, where an ordinary hand would hang for ever otherwise
-  smooth(p) { const g = this.nearest(p); return g && g.s.slick && !(this.sticky && this.fuel['sticky-walls'] > 0) ? g.n : null; }
+  // the way off a surface too smooth to hold: the top of the cliffs
+  smooth(p) { const g = this.nearest(p); return g && g.s.slick ? g.n : null; }
+  // the wall at this point that a hand gets hold of: with sticky hands every big flat one, else only those it slides down. Never one that hangs over, a floor or an edge
+  wall(p, sticky) { const g = this.nearest(p); return g && Math.abs(g.n.y - 0.3) < 0.35 && !g.s.slick && (g.s.sag || sticky && g.s.half && g.s.half.y > 0.5) ? g : null; }
   /* Player.Update */
   update(dt) {
-    const T = TUNE, W = this.world, now = [false, false], first = [V(), V()], was = this.touching, slip = [null, null], move = V(), sticky = this.sticky && this.fuel['sticky-walls'] > 0;
+    const T = TUNE, W = this.world, now = [false, false], first = [V(), V()], was = this.touching, slip = [null, null], glide = [false, false], speed = this.vel.clone(), move = V(), sticky = this.sticky && this.fuel['sticky-walls'] > 0;
     this.toWorld(this.headL, this.head);
     for (const i of [0, 1]) {
-      if (this.loose[i]) continue; const cur = this.hand(i), g = this.grip[i];
-      if (g) { // a stuck hand stays exactly where it is, until it is pulled back or the body leaps off. Floors only hold sideways, or nobody could jump
-        first[i].copy(this.hands[i]).sub(cur); const far = cur.sub(this.head).dot(g.n), floor = g.n.y > 0.7, off = floor ? -first[i].dot(g.n) : far - (g.deep = Math.min(g.deep, far)); cur.add(this.head);
-        if (sticky && off < T.letGo && (floor || this.avg.dot(g.n) < T.leap) && (g.s === GROUND || W.near.includes(g.s))) { if (floor) first[i].addScaledVector(g.n, Math.max(0, off)); this.vel.set(0, 0, 0); now[i] = true; continue; }
-        first[i].set(0, 0, 0); this.grip[i] = null;
+      if (this.loose[i]) continue; const cur = this.hand(i), old = this.grip[i], g = old && this.wall(this.hands[i], sticky); this.grip[i] = null;
+      if (g) { // it slides down the wall, and the less the faster the body runs along it. At speed it never holds the body back, only pulls it on
+        if (g.s === old.s) g.deep = old.deep;
+        const along = speed.clone().projectOnPlane(g.n).setY(0), fast = along.length(), ahead = sticky && fast > 0.5 ? cur.clone().sub(this.hands[i]).dot(along) / fast : 0, go = V(0, -dt * (sticky ? T.sag * Math.max(0, 1 - fast / T.run) : g.s.sag), 0);
+        if (ahead > 0) go.addScaledVector(along, ahead / fast);
+        const end = this.slideCast(this.hands[i], T.handR, go, T.precision, 1); if (end) this.hands[i].copy(end); else this.hands[i].add(go);
+        first[i].copy(this.hands[i]).sub(cur); const far = cur.sub(this.head).dot(g.n); cur.add(this.head); g.deep = Math.min(g.deep, far);
+        if (far - g.deep < T.letGo && this.avg.dot(g.n) < T.leap) { now[i] = true; this.grip[i] = g; if (ahead > 0) { glide[i] = true; this.vel.copy(along).multiplyScalar(Math.exp(-T.drag * dt)); } else this.vel.set(0, 0, 0); continue; }
+        first[i].set(0, 0, 0);
       }
       const d = cur.clone().sub(this.hands[i]); d.y -= 2 * 9.8 * dt * dt;
-      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, 0.001); slip[i] = end && this.smooth(end);
+      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, 0.001); slip[i] = end && (this.smooth(end) || sticky && (this.wall(end, true) || {}).n); // running onto a wall costs no speed
       if (slip[i]) { first[i].copy(slip[i]).multiplyScalar(Math.max(0, end.sub(cur).dot(slip[i]))); this.vel.addScaledVector(slip[i], -Math.min(0, this.vel.dot(slip[i]))); now[i] = true; } // it only pushes
       else if (end) { // the touched spot is this hand's zero point for as long as it keeps touching
         first[i].copy(was[i] ? this.hands[i] : end).sub(cur);
@@ -290,14 +296,14 @@ export class Player {
       const cur = this.hand(i), both = (now[0] || was[0]) && (now[1] || was[1]);
       const end = this.slideCast(this.hands[i], T.handR, cur.clone().sub(this.hands[i]), T.precision, slip[i] ? 1 : both ? T.slide : 0.001);
       if (end) { this.hands[i].copy(end); now[i] = true; } else { this.hands[i].copy(cur); this.loose[i] = !!this.fly; }
-      if (sticky && !this.loose[i]) { const g = this.nearest(this.hands[i]); if (g && (now[i] || g.n.y <= 0.7)) { this.grip[i] = g; now[i] = true; } } // grazing a wall is enough
+      if (!this.loose[i] && (now[i] || sticky)) { const g = this.wall(this.hands[i], sticky); if (g) { this.grip[i] = g; now[i] = true; } } // with sticky hands grazing a wall is enough
     }
 
     // StoreVelocities: running average over the last frames
     this.at = (this.at + 1) % T.history; const old = this.past[this.at], v = V().subVectors(this.pos, this.lastPos).divideScalar(dt);
     this.avg.addScaledVector(v, 1 / T.history).addScaledVector(old, -1 / T.history); old.copy(v); this.lastPos.copy(this.pos);
     for (const n of slip) if (n && this.avg.dot(n) > T.velocityLimit) this.vel.addScaledVector(n, Math.max(0, Math.min(T.maxJump, this.avg.dot(n) * T.jumpMul) - this.vel.dot(n)));
-    if ([0, 1].some(i => now[i] && !this.loose[i] && !slip[i]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
+    if ([0, 1].some(i => now[i] && !this.loose[i] && !slip[i] && !glide[i]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
 
     for (const i of [0, 1]) { // let go of a hand that was left too far behind, if nothing is in its way
       const cur = this.hand(i), d = cur.clone().sub(this.head);

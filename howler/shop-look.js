@@ -1,10 +1,10 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=8';
+import { pieces, PLACE, TURN } from './shop.js?v=9';
 import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5';
-import { TUNE } from './loco.js?v=6';
-import { PLANKS, TALL, THICK } from './menu.js?v=6';
+import { TUNE } from './loco.js?v=7';
+import { PLANKS, TALL, THICK } from './menu.js?v=7';
 import { Mirror } from './mirror.js?v=1';
 import { headShape } from './howler.js?v=10';
 

@@ -36,19 +36,19 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 3 seconds of flying, 5 seconds on sticky walls and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 3 seconds of flying, 5 seconds of running along walls with Sticky walls (keep moving, or you slide down) and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, TUNE, distance } from './loco.js?v=6';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=6';
-import { Land, where, buttons, HOLE } from './shop.js?v=8'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=10';
+import { Player, World, TUNE, distance } from './loco.js?v=7';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=7';
+import { Land, where, buttons, HOLE } from './shop.js?v=9'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=11';
 import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
-import { ModMenu, PLANKS } from './menu.js?v=6';
-import { Buddy } from './buddy.js?v=9';
+import { ModMenu, PLANKS } from './menu.js?v=7';
+import { Buddy } from './buddy.js?v=10';
 import { Howler, openness } from './howler.js?v=10'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -96,9 +96,10 @@ const stretch = (map, perMetre) => {
 };
 const M = V(), UP = V(0, 1, 0), mat = new T.Matrix4(), tint = new T.Color();
 const forest = new T.Group(); sc.add(forest); // all of it is skipped inside the shop
-function instances(geo, material, list, wobble = 0.12, into = forest) { // list of [position, quaternion, scale]
+const shine = new T.Color();
+function instances(geo, material, list, wobble = 0.12, into = forest) { // list of [position, quaternion, scale, colour if it is not plain]
   const m = new T.InstancedMesh(geo, material, list.length);
-  list.forEach(([p, q, s], i) => { m.setMatrixAt(i, mat.compose(p, q, s)); m.setColorAt(i, tint.setScalar(1 - rnd() * wobble * 2)); });
+  list.forEach(([p, q, s, c], i) => { m.setMatrixAt(i, mat.compose(p, q, s)); m.setColorAt(i, tint.setScalar(1 - rnd() * wobble * 2).multiply(shine.fromArray(c || [1, 1, 1]))); });
   m.computeBoundingSphere(); into.add(m);
 }
 const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFromAxisAngle(UP, rnd() * 6.28), cave = new T.Group(); let twigSkin, water, ray, murk; forest.add(cave); // the cave is only drawn from below, the branches only from above
@@ -118,7 +119,7 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
   instances(new T.DodecahedronGeometry(1.06, 1), stretch(TEX.rock, 2), of('rock').map(s => [s.p, spin(), V(s.r, s.r, s.r)]));
   const cube = new T.BoxGeometry(2, 2, 2);
   instances(cube, stretch(TEX.wood, 2), of('wood').map(s => [s.p, s.q, s.half]), 0.06);
-  instances(cube, stretch(TEX.cliff, 1), of('cliff').map(s => [s.p, s.q, s.half]));
+  instances(cube, stretch(TEX.cliff, 1), of('cliff').map(s => [s.p, s.q, s.half, s.tint]));
   const lawn = new T.MeshLambertMaterial({ map: TEX.grass }), corners = (n, r) => Array.from({ length: n }, (_, i) => new T.Vector2(PIT.x + Math.cos((i + 0.5) / n * 6.28319) * r / Math.cos(Math.PI / n), -PIT.z + Math.sin((i + 0.5) / n * 6.28319) * r / Math.cos(Math.PI / n)));
   const flat = (outline, holes, y, tiles, up = 1) => { // a level sheet, with the well and any other holes cut out
     const s = new T.Shape(outline); if (holes) s.holes.push(new T.Path(corners(8, PIT.hole)), ...holes); const g = new T.ShapeGeometry(s), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * tiles, uv.getY(i) * tiles);

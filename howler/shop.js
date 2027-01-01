@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=6';
-import { shapes, leanBack } from './forest.js?v=6';
+import { World, box } from './loco.js?v=7';
+import { shapes, bands } from './forest.js?v=7';
 import design from './shop-design.js?v=1';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
@@ -36,8 +36,8 @@ const THIN = 1.45, wide = cliff.half.x, top = cliff.p.y + cliff.half.y, low = cl
 const DOOR = 5.2, next = shapes.filter(s => s.look === 'cliff')[19], front = [part(6.5 - wide, 5.05, low, DOOR), part(7.95, 6.5 + wide, low, DOOR), part(5.05, 7.95, 2.9, DOOR)]; // upright up to here, over the sign
 // its neighbour reaches into that room too, so only its front stays there as well
 const cut = (y, Y) => Object.assign(box(V(0, 0, THIN - next.half.z).applyQuaternion(next.q).add(next.p).setY((y + Y) / 2), V(next.half.x, (Y - y) / 2, THIN), next.q), { look: 'cliff' }), peak = next.p.y + next.half.y;
-const leaning = [...shapes.filter(s => s.look === 'cliff' && s !== cliff && s !== next).flatMap(s => leanBack(s)), ...leanBack(part(6.5 - wide, 6.5 + wide, DOOR, top), DOOR, 1, 1), ...leanBack(cut(DOOR, peak), DOOR, -1, 1)];
-shapes.splice(0, Infinity, ...shapes.filter(s => s.look !== 'cliff'), ...front, cut(low, DOOR), ...leaning);
+const walls = [...shapes.filter(s => s.look === 'cliff' && s !== cliff && s !== next).flatMap(s => bands(s)), ...bands(part(6.5 - wide, 6.5 + wide, DOOR, top), DOOR, 1), ...bands(cut(DOOR, peak), DOOR)];
+shapes.splice(0, Infinity, ...shapes.filter(s => s.look !== 'cliff'), ...front, cut(low, DOOR), ...walls);
 export const HOLE = [[-4.25, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5]].map(([x, z]) => V(x, 0, z).applyQuaternion(TURN).add(PLACE)); // no lawn here, it would show through the floors
 
 /* Where somebody is. shop: far enough in that only the shop can be touched, and its rooms can come into view.
