@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
-import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=8';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=8';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=10'; // also cuts the doorway into the cliff
-import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=1';
-import { parse, Orders, Line } from './buddy.js?v=11';
-import { advance, MARKS, PLANKS } from './menu.js?v=8';
+import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=9';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=9';
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=11'; // also cuts the doorway into the cliff
+import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=2';
+import { parse, Orders, Line } from './buddy.js?v=12';
+import { advance, MARKS, PLANKS } from './menu.js?v=9';
 import { behind } from './mirror.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
@@ -67,15 +67,17 @@ const reachOut = (i, y, z) => p.handL[i].set(i ? 0.2 : -0.2, y, z);
   const hang = (y, sticky) => { at(y, sticky); run(p, 8, k => reachOut(1, 1.1, -0.65 * k)); run(p, 72); const from = p.head.y; run(p, 72); return from - p.head.y; };
   near(hang(5, false), 0, 0.01, 'the lowest holds'); assert.ok(p.head.y > 1, 'in the air'); at(11.5, false); run(p, 8, k => reachOut(1, 1.1, -0.58 * k)); run(p, 35); near(p.vel.y, -2.5, 0.2, 'blue slides'); at(11, false); run(p, 8, k => reachOut(1, 1.3, -0.58 * k)); p.vel.x = 2; run(p, 6); assert.ok(p.vel.x > 1.9 && p.vel.y < -1, 'no brake');
   const shove = y => { at(y, false); run(p, 6, k => reachOut(1, 1.3, -0.6 * k)); let up = -9; run(p, 10, k => { reachOut(1, 1.3 - 0.4 * k, -0.5); up = Math.max(up, p.vel.y); }); return up; }; near(shove(11), TUNE.stride.shove, 0.01, 'blue can be shoved'); assert.ok(shove(13.2) < 0, 'red cannot'); hang(13, false); assert.ok(p.head.y < 1, 'red drops'); hang(13, true); assert.ok(p.head.y < 1, 'sticky hands do not hold on what hangs over either');
-  // sticky hands are for running: one that only rests on a wall holds nothing, and it still costs fuel
-  for (const y of [5, 11]) { at(y, true); run(p, 8, k => reachOut(1, 1.1, -0.65 * k)); run(p, 30); assert.ok(p.head.y < y - 1, 'no hanging'); assert.ok(p.fuel['sticky-walls'] < 4.9, 'for a price'); }
-  at(9, true); run(p, 10, k => reachOut(1, 1.3, -0.7 * k)); for (let c = 0; c < 9; c++) { const i = c % 2, o = 1 - i; run(p, 24, k => { reachOut(o, 1.3 - 0.6 * k, -0.68); reachOut(i, 0.7 + 0.6 * k, -0.3); }); run(p, 8, k => reachOut(i, 1.3, -0.3 - 0.4 * k)); } assert.ok(p.head.y < 10, 'climbed to ' + p.head.y);
+  // sticky hands hold whatever bare ones do, for free, and nothing more: on the blue band they slide just the same
+  near(hang(5, true), 0, 0.01, 'holds like a bare hand'); assert.ok(p.head.y > 4 && p.fuel['sticky-walls'] === 5, 'resting is free'); at(11.5, true); run(p, 8, k => reachOut(1, 1.1, -0.58 * k)); run(p, 35); near(p.vel.y, -2.5, 0.2, 'blue slides with them too');
+  // climbing hand over hand: clearly higher than with bare hands on the lowest band, and nobody gets up the red one
+  const climb = (y, sticky, n, deep) => { at(y, sticky); let top = y; run(p, 10, k => reachOut(1, 1.3, -deep * k)); for (let c = 0; c < n; c++) { const i = c % 2, o = 1 - i; run(p, 24, k => { reachOut(o, 1.3 - 0.6 * k, -deep); reachOut(i, 0.7 + 0.6 * k, -0.3); top = Math.max(top, p.head.y); }); run(p, 8, k => reachOut(i, 1.3, -0.3 - (deep - 0.3) * k)); } return top - y; };
+  for (const deep of [0.55, 0.6, 0.68]) { const bare = climb(1.5, false, 5, deep), more = climb(1.5, true, 5, deep); assert.ok(more > bare * 1.25 && more > 1, `climbs ${bare} ${more}`); } assert.ok(climb(9, true, 30, 0.68) < 4.5, 'over the top');
   // one hand after the other runs along, nearly level and quick. A hand held against the wall, or dragged along once, does not keep the height, nor does stopping
   const start = (y, sticky) => { at(y, sticky); p.spawn(p.head.clone().setZ(face(y) - 0.4), -Math.PI / 2); p.vel.set(4, 1, 0); }, stroke = (i, k) => k < 0.5 ? p.handL[i].set(0.5, 1, 0.3 - 1.2 * k) : p.handL[i].set(0.15, 1, -0.3 + 1.2 * (k - 0.5)), swing = (i, k) => { stroke(i, k); p.handL[i].z *= -1; };
   const wallRun = (y, sticky, n = 7) => { start(y, sticky); for (let c = 0; c < n; c++) run(p, 36, k => { swing(0, k % 1); swing(1, (k + 0.5) % 1); }); return [p.head.x, p.head.y - y]; };
-  for (const y of [4, 8.5]) { const [far, up] = wallRun(y, true); assert.ok(far > 9 && up > -0.5 && up < 3, `wall run ${far} ${up}`); } assert.ok(wallRun(4, false)[1] < -3, 'not without the mod');
-  for (const pose of [() => p.handL[1].set(0.5, 1, 0), k => p.handL[1].set(0.5, 1, -0.35 + 0.7 * k)]) { start(6, true); run(p, 90, pose); assert.ok(p.head.y < 3, 'one hand on the wall glides at ' + p.head.y); }
-  wallRun(6, true, 3); const high = p.head.y; rest(p); run(p, 40); assert.ok(p.head.y < high - 1, 'stop and fall'); at(4, true); p.fuel['sticky-walls'] = 0; p.floor = false; run(p, 1); assert.equal(p.wall(V(0, 4, face(4) - 0.05), p.sticky && p.fuel['sticky-walls'] > 0), null, 'empty');
+  for (const y of [4, 9]) { const [far, up] = wallRun(y, true), [bare, low] = wallRun(y, false); assert.ok(far > 7 && up > -0.5 && up < 4 && far > bare * 1.2 && up > low, `wall run ${y}: ${far} ${up} bare ${bare} ${low}`); }
+  for (const pose of [() => p.handL[1].set(0.5, 1, 0), k => p.handL[1].set(0.5, 1, -0.35 + 0.7 * k)]) { start(5, true); run(p, 90, pose); assert.ok(p.head.x < 2.5, 'one hand on the wall surfs to ' + p.head.x); start(11, true); run(p, 90, pose); assert.ok(p.head.y < 9.5, 'one hand on the blue wall glides at ' + p.head.y); }
+  wallRun(9, true, 3); const high = p.head.y; rest(p); run(p, 40); assert.ok(p.head.y < high - 1, 'stop and fall'); at(4, true); p.fuel['sticky-walls'] = 0; p.floor = false; run(p, 1); assert.equal(p.wall(V(0, 4, face(4) - 0.05), p.sticky && p.fuel['sticky-walls'] > 0), null, 'empty');
   // no band catches a hand that is dragged over the seams, up or down
   for (const [from, to] of [[6.5, 13.3], [13.3, 6.5]]) { at(from, false); let worst = 9; const u = Math.sign(to - from); for (let y = from; (to - y) * u > 0; y += u * 0.03) { p.world.focus(V(0, y, face(y))); const a = V(0.1, y, face(y) - 0.08), hit = p.slideCast(a, TUNE.handR, V(0, u * 0.03, 0), TUNE.precision, 1); worst = Math.min(worst, hit ? (hit.y - y) * u : 0.03); } assert.ok(worst > 0.02, 'snags ' + worst); }
   at(7, false); run(p, 6, k => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 1, -0.4 * k))); run(p, 6, k => p.handL.forEach(h => h.setZ(-0.4 - 0.5 * k))); assert.ok(p.vel.z < -1, 'pushes off ' + p.vel.z); }

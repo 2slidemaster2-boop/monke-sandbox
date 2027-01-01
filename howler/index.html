@@ -36,21 +36,21 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: with Fly on, jump and swing both arms down to flap upwards, and back to go forward, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 6 flaps, 5 seconds of running along walls with Sticky walls (jump at one and push back along it with one hand after the other, or you fall) and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), tap F to flap your wings, jump along a wall with Sticky walls on to run on it, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: with Fly on, jump and swing both arms down to flap upwards, and back to go forward, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 6 flaps, 5 seconds of stronger pushes with Sticky walls (jump at a wall and push back along it with one hand after the other to run, even on the blue part) and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), tap F to flap your wings, jump along a wall with Sticky walls on to run on it, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, Flaps, TUNE, distance } from './loco.js?v=8';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=8';
-import { Land, where, buttons, HOLE } from './shop.js?v=10'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=12';
+import { Player, World, Flaps, TUNE, distance } from './loco.js?v=9';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=9';
+import { Land, where, buttons, HOLE } from './shop.js?v=11'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=13';
 import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
-import { ModMenu, PLANKS } from './menu.js?v=8';
-import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=1';
-import { Buddy } from './buddy.js?v=11';
-import { Howler, openness } from './howler.js?v=11'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
+import { ModMenu, PLANKS } from './menu.js?v=9';
+import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=2';
+import { Buddy } from './buddy.js?v=12';
+import { Howler, openness } from './howler.js?v=12'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -209,7 +209,7 @@ function stepping(f, r, dt) {
   if (!P.sticky || !P.near && P.grounded || !(f || r) || !(P.fuel['sticky-walls'] > 0)) return null;
   const go = V(r, 0, -f).normalize().applyQuaternion(P.q); let wall = null;
   for (const a of [1, -1, 0.5, -0.5]) { const d = go.clone().applyAxisAngle(V(0, 1, 0), a * Math.PI / 2), hit = P.world.cast(HD, 0, d, 0.9), g = hit && P.wall(hit.point, true); if (g && (!wall || hit.distance < wall.far)) wall = { far: hit.distance, at: hit.point, n: g.n }; }
-  if (!wall) return null; const along = go.projectOnPlane(wall.n).setY(0); if (along.length() < 0.3) return null; along.normalize(); steps += dt / 0.9;
+  if (!wall) return null; const along = go.projectOnPlane(wall.n).setY(0); if (along.length() < 0.3) return null; along.normalize(); steps += dt / 0.6;
   return i => { const k = (steps + i / 2) % 1, on = k < 0.45, x = on ? 0.35 - 0.7 * k / 0.45 : -0.35 + 0.7 * (k - 0.45) / 0.55; // back along the wall, then forward through the air
     return wall.at.clone().addScaledVector(wall.n, TUNE.handR + (on ? -0.01 : 0.16)).addScaledVector(along, x).add(V(0, i ? 0.05 : -0.1, 0)).sub(HD).applyQuaternion(P.q.clone().invert()); };
 }
@@ -291,7 +291,7 @@ function move(dt, fr) {
     if (!started) { view.position.add(V(0.9, 0.1, -1.6)); view.rotation.set(-0.05, 2.75, 0); } // the menu looks at your howler
     else if (third) view.position.add(V(0.5, 0.35, 1.9).applyAxisAngle(V(1, 0, 0), pitch));
   }
-  me.firstPerson(VR.on || started && !third); me.pose(HD, HQ, hands, VO.mouth, dt); looks.update(dt, Object.fromEntries(MODS.map(m => [m, wallet.on.has(m)])), HD, HQ); planks.update(dt, wallet.owned.has(MENU), ...me.arm(0), hands[0], MODS.map(m => wallet.owned.has(m) ? wallet.on.has(m) ? 2 : 1 : 0), VR.on ? P.long[0] : 1, P.fuel);
+  me.firstPerson(VR.on || started && !third); hands.forEach((h, i) => { h.long = looks.armed ? P.long[i] : 1; }); me.pose(HD, HQ, hands, VO.mouth, dt); looks.update(dt, Object.fromEntries(MODS.map(m => [m, wallet.on.has(m)])), HD, HQ); planks.update(dt, wallet.owned.has(MENU), ...me.arm(0), hands[0], MODS.map(m => wallet.owned.has(m) ? wallet.on.has(m) ? 2 : 1 : 0), VR.on ? P.long[0] : 1, P.fuel);
   if (VR.on) flipMod(slapped(pressed, 1, planks.slots().map(s => distance(s, P.hands[1], M))));
 }
 

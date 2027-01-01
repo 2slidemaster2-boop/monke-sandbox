@@ -29,9 +29,9 @@ export const TUNE = {
   handR: 0.05, slide: 0.03, precision: 0.995,  // all of the above are the prefab's values
   headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
-  shoulder: 0.3, grow: 1.6,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
+  shoulder: 0.3, grow: 5,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
   slab: [0.3, 0.02, 0.21], slabLast: 3, slabMost: 2,       // and platforms (half sizes, seconds, how many at once)
-  stride: { least: 0.8, last: 0.2, gap: 0.25, top: 6, lift: 0.8, shove: 1.5, leap: 2, cling: 0.5 }, // a push along a wall: slowest hand, seconds it works, seconds between two, fastest run, speed up, up off the blue band, off the wall for sticky hands to leave it, and how fast a push pulls them back to it
+  stride: { least: 0.8, last: 0.2, gap: 0.25, top: 6, lift: 0.8, shove: 1.5, leap: 2, cling: 0.5, more: 0.5, rise: 0.4 }, // a push along a wall: slowest hand, seconds it works, seconds between two, fastest run, speed up, up off the blue band, off the wall for sticky hands to leave it, how fast a push pulls them back to it, how much further they get than bare ones, and how much of a run goes up
   flap: [2.4, 4.2], soar: 0.5, glide: [1.2, 2.6],          // wings: how fast a weak and a strong flap go up, how much gravity is left, and how fast they come down with boards and without
   fuel: { fly: 6, 'sticky-walls': 5, platforms: 5 },       // flaps, seconds on a wall and how many platforms, until the next time on real ground
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
@@ -217,18 +217,18 @@ export class Player {
     v.x += push.x; v.z += push.z; const fast = Math.hypot(v.x, v.z), most = Math.max(was, 3); if (fast > most) { v.x *= most / fast; v.z *= most / fast; }
     v.y = Math.max(v.y, Math.min(hi, Math.max(0, v.y) + lo + (hi - lo) * strong)); this.soar = true; return true;
   }
-  /* Pushes along a wall. Sticky hands run: one swung back along the wall drives the body forward and a little up, for a moment. On the blue band bare hands
-     can shove upwards like that. A hand has to leave the wall before it can push again, and both share one pace. One that only rests or drags does nothing, so the body falls */
+  /* Pushes along the blue band, where no hand holds. Every hand can shove upwards, sticky ones more, and those also run: swung back along the wall they drive
+     the body forward and a little up. All of it only for a moment: a hand has to leave the wall before it can push again, and both share one pace. One that only rests slides down */
   run(dt) {
     const T = TUNE.stride, sticky = this.sticky && this.fuel['sticky-walls'] > 0, v = this.vel; this.pace -= dt; this.near = sticky && !this.grounded ? this.near - dt : 0;
     this.stride.forEach((o, i) => {
       const arm = this.arm(i), u = arm.clone().sub(o.arm).divideScalar(-dt).applyQuaternion(this.q); o.arm.copy(arm); // the way this hand pushes the body
-      const g = !this.grounded && this.wall(this.hands[i], sticky); if (!g) { o.free = true; o.t = 0; return; }
-      if (sticky) this.near = 0.3; else if (v.y < -g.s.sag) { const over = -g.s.sag - v.y; v.y += Math.min(over, (over * 5 + TUNE.gravity) * dt); } // rubbing down the blue band is no faster than this
-      const up = u.projectOnPlane(g.n).y, fast = sticky ? u.setY(0).length() : up; if (fast < T.least || sticky && u.dot(v) < -0.5 * fast) { o.t = 0; return; } // the other way is a hand reaching forward
-      if (o.free && this.pace <= 0) { o.free = false; o.t = T.last; this.pace = T.gap; } if (o.t <= 0) return; o.t -= dt;
-      if (!sticky) { v.y = Math.max(v.y, Math.min(T.shove, fast)); return; }
-      const off = v.dot(g.n); if (off < T.leap) v.addScaledVector(g.n, -Math.max(0, off + T.cling)); u.divideScalar(fast); v.addScaledVector(u, Math.max(0, Math.min(T.top, fast * TUNE.jumpMul) - v.dot(u))); v.y = Math.max(v.y, T.lift * Math.min(1, v.dot(u) / 2.5));
+      const g = !this.grounded && this.wall(this.hands[i]); if (!g) { o.free = true; o.t = 0; return; }
+      if (v.y < -g.s.sag) { const over = -g.s.sag - v.y; v.y += Math.min(over, (over * 5 + TUNE.gravity) * dt); } // rubbing down it is no faster than this
+      const up = u.projectOnPlane(g.n).y; u.setY(0); const fast = u.length(), along = sticky && fast >= T.least && u.dot(v) > -0.5 * fast; if (up < T.least && !along) { o.t = 0; return; } // the other way is a hand reaching forward
+      if (o.free && this.pace <= 0) { o.free = false; o.t = T.last; this.pace = T.gap; } if (o.t <= 0) return; o.t -= dt; if (sticky) this.near = 0.3;
+      if (up >= T.least) v.y = Math.max(v.y, Math.min(T.shove, up) * (sticky ? 1 + T.more : 1)); if (!along) return;
+      const off = v.dot(g.n); if (off < T.leap) v.addScaledVector(g.n, -Math.max(0, off + T.cling)); u.divideScalar(fast); v.addScaledVector(u, Math.max(0, Math.min(T.top, fast * (1 + T.more)) - v.dot(u))); v.y = Math.max(v.y, T.lift * Math.min(1, v.dot(u) / 2.5));
     });
   }
   // running along a wall uses up fuel. Standing on real ground, on the feet or the hands, brings all of it back
@@ -285,7 +285,7 @@ export class Player {
 
   // the way off a surface too smooth to hold: the top of the cliffs
   smooth(p) { const g = this.nearest(p); return g && g.s.slick ? g.n : null; }
-  // the wall at this point that hands skate over and push along: the blue band, and with sticky hands every big flat one. Never one that hangs over, a floor or an edge
+  // the wall at this point that hands skate over and push along: the blue band, or with sticky every big flat one. Never one that hangs over, a floor or an edge
   wall(p, sticky) { const g = this.nearest(p); return g && Math.abs(g.n.y - 0.3) < 0.35 && !g.s.slick && (g.s.sag || sticky && g.s.half && g.s.half.y > 0.5) ? g : null; }
   /* Player.Update */
   update(dt) {
@@ -294,9 +294,10 @@ export class Player {
     for (const i of [0, 1]) {
       const cur = this.hand(i);
       const d = cur.clone().sub(this.hands[i]); d.y -= 2 * 9.8 * dt * dt;
-      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, 0.001); slip[i] = end && (this.smooth(end) || (this.wall(end, sticky) || {}).n); // running onto a wall costs no speed
+      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, 0.001); slip[i] = end && (this.smooth(end) || (this.wall(end) || {}).n);
       if (slip[i]) { first[i].copy(slip[i]).multiplyScalar(Math.max(0, end.sub(cur).dot(slip[i]))); this.vel.addScaledVector(slip[i], -Math.min(0, this.vel.dot(slip[i]))); now[i] = true; } // it only pushes
       else if (end) { // the touched spot is this hand's zero point for as long as it keeps touching
+        if (sticky && was[i]) this.boost(i, dt);
         first[i].copy(was[i] ? this.hands[i] : end).sub(cur);
         this.vel.set(0, 0, 0); now[i] = true;
       }
@@ -318,20 +319,29 @@ export class Player {
     for (const i of [0, 1]) {
       const cur = this.hand(i), both = (now[0] || was[0]) && (now[1] || was[1]);
       const end = this.slideCast(this.hands[i], T.handR, cur.clone().sub(this.hands[i]), T.precision, slip[i] ? 1 : both ? T.slide : 0.001);
-      if (end) { if (!slip[i] || !W.near.some(s => distance(s, end, first[i]) < 0.01)) this.hands[i].copy(end); /* never slid into a seam */ now[i] = true; slip[i] = slip[i] || (this.wall(end, sticky) || {}).n; } else { this.hands[i].copy(cur); }
+      if (end) { if (!slip[i] || !W.near.some(s => distance(s, end, first[i]) < 0.01)) this.hands[i].copy(end); /* never slid into a seam */ now[i] = true; slip[i] = slip[i] || (this.wall(end) || {}).n; } else { this.hands[i].copy(cur); }
     }
 
     // StoreVelocities: running average over the last frames
     this.at = (this.at + 1) % T.history; const old = this.past[this.at], v = V().subVectors(this.pos, this.lastPos).divideScalar(dt);
     this.avg.addScaledVector(v, 1 / T.history).addScaledVector(old, -1 / T.history); old.copy(v); this.lastPos.copy(this.pos);
-    for (const n of slip) if (n && this.avg.dot(n) > (sticky ? T.stride.leap : T.velocityLimit)) this.vel.addScaledVector(n, Math.max(0, Math.min(T.maxJump, this.avg.dot(n) * T.jumpMul) - this.vel.dot(n)));
+    for (const n of slip) if (n && this.avg.dot(n) > (sticky && n.y > -0.05 ? T.stride.leap : T.velocityLimit)) /* red leans over */ this.vel.addScaledVector(n, Math.max(0, Math.min(T.maxJump, this.avg.dot(n) * T.jumpMul) - this.vel.dot(n)));
     if ([0, 1].some(i => now[i] && !slip[i]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
+    if (sticky && !this.grounded) for (const i of [0, 1]) { const g = now[i] && !slip[i] && this.wall(this.hands[i], true), off = g ? this.vel.dot(g.n) : 9, to = this.near === 0.3 ? -T.stride.cling : 0; if (off > to && off < T.stride.leap) this.vel.addScaledVector(g.n, to - off); } // sticky hands do not throw the body off a wall by accident, only by a real push, and a stroke leans it in so that the next hand gets there
 
     for (const i of [0, 1]) { // let go of a hand that was left too far behind, if nothing is in its way
       const cur = this.hand(i), d = cur.clone().sub(this.head);
       if (now[i] && cur.distanceTo(this.hands[i]) > T.unstick && !W.cast(this.head, T.handR * T.precision, d, d.length() - T.handR)) { this.hands[i].copy(cur); now[i] = false; }
     }
     this.touching = now;
+  }
+  // sticky hands on a wall that bare hands hold too: everything stays as it was, but the spot they hold moves on with every push along or up, so it carries the body further
+  boost(i, dt) {
+    const T = TUNE.stride, g = !this.grounded && this.wall(this.hands[i], true); if (!g) return;
+    const u = this.arm(i).sub(this.stride[i].arm).multiplyScalar(-1).applyQuaternion(this.q).projectOnPlane(g.n); if (u.length() < T.least * dt) return;
+    const flat = V(u.x, 0, u.z); if (flat.dot(this.avg) < 0) flat.set(0, 0, 0); // never brakes, nor pulls down
+    const go = flat.clone().setY(Math.max(0, u.y) + T.rise * flat.length()).multiplyScalar(T.more); if (!go.lengthSq()) return; this.near = 0.3;
+    const end = this.slideCast(this.hands[i], TUNE.handR, go, TUNE.precision, 1) || this.hands[i].clone().add(go), n = V(); if (!this.world.near.some(s => distance(s, end, n) < 0.01)) this.hands[i].copy(end);
   }
   nearest(p) { // the shape a hand is on, the way off it, and how deep the hand was pushed in so far
     let best = TUNE.handR + 0.03, to = null; const n = V();

@@ -124,7 +124,7 @@ function setCurl(digits, side, [t, i, mid]) {
   digits[0][1].rotation.set(0.12 + t * 0.6, 0, side * (0.15 + t * 0.95));
   [[1, i, -1], [2, mid, 1]].forEach(([n, c, dir]) => {
     digits[n][0].rotation.set(0.1 + c * 1.6, 0, dir * side * 0.09 * (1 - c));
-    digits[n][1].rotation.x = 0.14 + c * 1.75;
+    digits[n][1].rotation.set(0.14 + c * 1.75, 0, 0); // all three: slimy fingers are bent every way, and would stay so
   });
 }
 
@@ -271,6 +271,7 @@ const SIZE = 1, ARM = 1.6, HAND = 1.05, FLIP = new THREE.Quaternion(0, 1, 0, 0),
 const GRIP = [1, -1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -s, 0), V(0, 0, 1), V(-s, 0, 0))));
 const a = V(), b = V(), c = V(), d = V(), e = V(), bend = new THREE.Quaternion(), back = new THREE.Quaternion();
 
+{ const pose = [0, 1, 2].map(() => [new THREE.Object3D(), new THREE.Object3D()]), flat = () => { setCurl(pose, 1, [0, 0, 0]); return pose.flat().flatMap(o => o.quaternion.toArray()).join(); }, was = flat(); pose.flat().forEach(o => o.quaternion.set(0.5, 0.5, 0.5, 0.5)); console.assert(flat() === was, 'bent fingers do not come back'); }
 const mitts = at.arms.flatMap(a => [a.hand, ...a.digits.flat()]), glove = new THREE.BufferGeometry(); // only the hands, for a second skin over them
 for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) glove.setAttribute(n, geo.attributes[n]);
 const isMitt = (_, i, all) => mitts.includes(geo.attributes.skinIndex.getX(all[i - i % 3])), bare = new THREE.BufferGeometry(); // and everything but the hands
@@ -279,7 +280,7 @@ glove.setIndex([...geo.index.array].filter(isMitt)); bare.setIndex([...geo.index
 
 export class Howler {
   constructor(scene) {
-    this.g = root.clone(true); this.mouth = 0; this.yaw = null; this.b = [];
+    this.g = root.clone(true); this.mouth = 0; this.yaw = null; this.b = []; this.wrists = [V(), V()];
     this.g.traverse(o => o.isBone && this.b.push(o));
     this.skin = new THREE.SkinnedMesh(geo, fur); this.skin.frustumCulled = false; this.g.add(this.skin); this.skin.bind(new THREE.Skeleton(this.b, inverses), new THREE.Matrix4());
     this.face = new THREE.Mesh(face.geometry, face.material.clone()); this.face.frustumCulled = false; this.b[at.head].add(this.face);
@@ -294,9 +295,10 @@ export class Howler {
   glove(material) { const o = new THREE.SkinnedMesh(glove, material); o.frustumCulled = false; this.g.add(o); o.bind(this.skin.skeleton, new THREE.Matrix4()); return o; }
   limb(i) { return [at.arms[i].upper, at.arms[i].fore].map(n => this.b[n]); }
   tip(i, n, to) { const o = this.b[at.arms[i].digits[n][1]]; o.updateWorldMatrix(true, false); return to.set(0, -0.06, 0).applyMatrix4(o.matrixWorld); } // the end of a finger
-  arm(i) { return [at.arms[i].fore, at.arms[i].hand].map(n => this.b[n].position); } // elbow and wrist
+  arm(i) { return [this.b[at.arms[i].fore].position, this.wrists[i]]; } // elbow and the end of its own arm
+  palm(i) { return this.b[at.arms[i].hand].position; }
   firstPerson(on) { this.face.visible = !on; this.b[at.head].scale.setScalar(on ? 1e-4 : 1.18 * SIZE); }
-  // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle], sway: how soft fingers bend, if they are }] left then right, mouth 0..1
+  // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle], sway: how soft fingers bend, if they are, long: how many times too far away for its own arm, which then ends early }] left then right, mouth 0..1
   pose(eye, look, hands, mouth, dt) {
     const B = this.b, H = B[at.head], O = B[at.body];
     H.position.copy(a.set(0, -0.02, 0.09).multiplyScalar(SIZE).applyQuaternion(look)).add(eye); H.quaternion.copy(look).multiply(FLIP);
@@ -307,7 +309,7 @@ export class Howler {
     [1, -1].forEach((s, i) => {
       const m = at.arms[i], h = hands[i], S = a.set(s * 0.16, 0.29, 0).multiplyScalar(SIZE).applyQuaternion(O.quaternion).add(O.position);
       B[m.hand].quaternion.copy(h.q).multiply(GRIP[i]);
-      const W = b.set(0, 0.075 * HAND, 0).applyQuaternion(B[m.hand].quaternion).add(h.p); B[m.hand].position.copy(W); // h.p is the palm
+      const W = b.set(0, 0.075 * HAND, 0).applyQuaternion(B[m.hand].quaternion).add(h.p); B[m.hand].position.copy(W); if (h.long > 1) W.lerp(S, 1 - 1 / h.long); this.wrists[i].copy(W); // h.p is the palm
       const line = c.subVectors(W, S), far = Math.max(1e-3, line.length()), k = Math.max(1, far / ((UPPER + FORE) * ARM * 0.99)), u = UPPER * ARM * k, f = FORE * ARM * k; // ARM: longer than a person's reach, so elbows stay bent
       line.divideScalar(far); const along = THREE.MathUtils.clamp((u * u - f * f + far * far) / (2 * far), -u, u), out = Math.sqrt(Math.max(0, u * u - along * along));
       d.set(s * 0.7, -0.35, -0.6).applyQuaternion(O.quaternion).projectOnPlane(line).normalize(); // elbows out, down and back

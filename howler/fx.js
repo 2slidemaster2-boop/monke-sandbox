@@ -2,7 +2,7 @@
    and every platform in the room. Only looks: nothing here is solid. One draw call for each kind of thing, and none while it is not there. */
 import * as T from '../cubes/three.module.min.js';
 import { INK, ink, merge } from './hats.js?v=5';
-import { TUNE } from './loco.js?v=8';
+import { TUNE } from './loco.js?v=9';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), DOWN = V(0, -1, 0), UP = V(0, 1, 0), { clamp } = T.MathUtils;
 const some = (a, b) => a + (b - a) * Math.random(), fling = k => V(some(-k, k), some(-k, k), some(-k, k)), spring = k => k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
@@ -14,8 +14,9 @@ const WHITE = new T.Color('#fff');
 
 /* ---------- shapes, all low-poly and vertex coloured ---------- */
 const WOOD = ['#a67c4c', '#8d673c', '#b0865a', '#96703f', '#a0774a', '#84602f', '#ab8152'], box = (w, h, d, x, y, z, c) => ink(new T.BoxGeometry(w, h, d).translate(x, y, z), c);
-const SLEEVE = merge([...WOOD.map((c, i) => box(0.076, 0.25 + i % 3 * 0.012, 0.014, 0, 0, 0, c).rotateX(-0.06).translate(0, -0.15, 0.086).rotateY(i / 7 * Math.PI * 2)), // boards round an arm, which hangs down from its joint, and two iron bands
-  ...[[-0.07, 0.112], [-0.23, 0.102]].map(([y, r]) => ink(new T.CylinderGeometry(r, r, 0.022, 7, 1, true).translate(0, y, 0), '#565b60'))]);
+const LIMB = 0.45, SLEEVE = merge([box(0.05, LIMB, 0.05, 0, -LIMB / 2, 0, '#5d4327'), ...WOOD.slice(0, 6).map((c, i) => box(0.05, LIMB - 0.03 + i % 3 * 0.012, 0.016, 0, -LIMB / 2, 0.042, c).rotateX(0.02).rotateY(i / 6 * Math.PI * 2)), // a wooden forearm that hangs down from the wrist, as long as LIMB
+  ...[[-0.03, 0.066, 0.04], [0.045, 0.062, 0.022], [-LIMB + 0.02, 0.056, 0.03]].map(([y, r, h]) => ink(new T.CylinderGeometry(r, r, h, 8).translate(0, y, 0), '#565b60')), // iron rings, and the jaws of the clamp that holds on to the arm
+  ...[-1, 1].flatMap(s => [box(0.018, 0.13, 0.045, s * 0.066, 0.01, 0, '#6d7378'), box(0.012, 0.016, 0.016, s * 0.08, 0.045, 0, '#3b3f43'), box(0.012, 0.016, 0.016, s * 0.08, -0.03, 0, '#3b3f43')])]);
 const STICK = merge([box(0.022, 0.33, 0.022, 0, -0.15, 0, '#7a5a3d'), box(0.012, 0.05, 0.012, 0.014, -0.11, 0.008, '#664a31').rotateZ(0.12)]);
 const LATH = merge([box(0.014, 0.088, 0.27, 0, 0, 0.13, '#9a7a52'), box(0.013, 0.034, 0.34, 0, 0.022, 0.16, '#a88a62'), box(0.013, 0.02, 0.31, 0, -0.03, 0.15, '#84663f')]); // its end is splintered
 const NAIL = merge([-0.022, 0.022].flatMap(y => [ink(new T.CylinderGeometry(0.009, 0.008, 0.006, 6).rotateZ(Math.PI / 2).translate(0.013, y, 0.02), '#6f6a66'), ink(new T.CylinderGeometry(0.003, 0.003, 0.03, 4).rotateZ(Math.PI / 2).translate(0, y, 0.02), '#8a5a3c')]));
@@ -93,7 +94,7 @@ export class ModLooks {
   constructor({ scene, me, P, hands, plank, wood, nails, thud, buzz }) {
     Object.assign(this, { me, P, hands, thud, buzz }); const both = (k, ms) => hands.forEach(h => buzz(h, k, ms));
     this.bits = new Bits(scene); this.planks = new Planks(scene, plank, wood, nails, thud); this.was = null; this.shake = 0; this.t = 0; this.back = V(); this.fwd = V(); this.yaw = Q();
-    this.sleeves = new Parts(scene, SLEEVE, 4, this.bits, (i, o) => { this.bits.sparks(o.p, 7); if (i !== 3 || !this.was) return; thud(1, 0.25, 260); both(1, 120); P.vel.addScaledVector(this.fwd, -1.4); if (P.grounded) P.vel.y += 0.6; }); // the slam
+    this.sleeves = new Parts(scene, SLEEVE, 2, this.bits, (i, o) => { this.bits.sparks(o.p, 7); if (i !== 1 || !this.was) return; thud(1, 0.25, 260); both(1, 120); P.vel.addScaledVector(this.fwd, -1.4); if (P.grounded) P.vel.y += 0.6; }); // the slam
     this.sticks = new Parts(scene, STICK, 4, this.bits, i => { if (i === 3) { thud(0.8, 0.15, 350); both(0.8, 70); } });
     this.laths = new Parts(scene, LATH, 12, this.bits); this.nails = new Parts(scene, NAIL, 12, this.bits, i => { thud(0.22, 0.05, 1800); buzz(hands[i / 6 | 0], 0.35, 15); });
     // slime: a shiny skin over the hands, and drops that hang, fall and stay on walls
@@ -124,9 +125,11 @@ export class ModLooks {
     }
     this.was = { ...on };
     // long arms
-    this.sleeves.update(dt, (i, o) => { const b = this.bone(i); o.p.copy(b.position); o.q.copy(b.quaternion); o.s.copy(b.scale); },
-      (i, p, q, o) => { p.set(SIDES[i >> 1] * 0.3, -0.12, -1.1 - (i & 1) * 0.42).applyQuaternion(this.yaw).add(head); q.setFromUnitVectors(DOWN, this.fwd); });
-    this.sleeves.list.forEach((o, i) => { if (o.is === 'come' && i & 1) for (let n = 0; n < 5; n++) this.bits.flame(A.copy(DOWN).applyQuaternion(o.q).multiplyScalar(0.34).add(o.p), E.copy(this.fwd).multiplyScalar(some(1, 3)), dt); }); // rockets at the far end
+    this.sleeves.update(dt, (i, o) => { // from the end of the own arm to the hand. In the air it is full size, and it is squashed by the slam until the hand is out
+      const end = this.me.arm(i)[1], far = A.subVectors(this.me.palm(i), end).length(); o.p.copy(end); if (far > 0.02) A.divideScalar(far); else A.subVectors(end, this.bone(i * 2 + 1).position).normalize();
+      o.q.setFromUnitVectors(DOWN, A); o.s.set(1, o.is === 'come' ? 1 : Math.max(0.2, far / LIMB), 1); },
+      (i, p, q) => { p.set(SIDES[i] * 0.3, -0.12, -1.3).applyQuaternion(this.yaw).add(head); q.setFromUnitVectors(DOWN, this.fwd); });
+    this.sleeves.list.forEach(o => { if (o.is === 'come') for (let n = 0; n < 5; n++) this.bits.flame(A.copy(DOWN).applyQuaternion(o.q).multiplyScalar(LIMB + 0.02).add(o.p), E.copy(this.fwd).multiplyScalar(some(1, 3)), dt); }); // rockets at the far end
     // wings. Every flap costs one board on each side, and they come back with the fuel
     this.shake = Math.max(0, this.shake - dt * 3);
     if (on.fly) LOSE.forEach((j, lasts) => { for (const i of [j, j + 6]) for (const o of [this.laths, this.nails]) { const is = o.list[i].is; if (lasts >= fuel.fly) { if (is === 'on') { o.fall(i); this.bits.sparks(o.list[i].p, 2); } } else if (is === 'gone') o.set(i, 'come', o === this.nails ? 0.1 : 0.3, (o === this.nails ? 0.35 : 0) + lasts * 0.04); } });
@@ -134,7 +137,7 @@ export class ModLooks {
       const j = i % 6, b = this.bone((i / 6 | 0) * 2 + (j > 2)); this.rig(o, b, 0.035 + j % 3 * 0.105, 0.095); o.q.multiply(Q().setFromEuler(new T.Euler(0.14 * Math.sin(j * 5), (j % 2 ? 0.12 : -0.08) + this.shake * 0.35 * Math.sin(t * 60 + j), 0))); o.s.set(1, 1, j === 5 ? 0.75 : 0.9 + j % 2 * 0.15); };
     this.sticks.update(dt, (i, o) => { const b = this.bone(i); this.rig(o, b, 0, 0.1); o.s.set(1, b.scale.y, 1); }, (i, p, q, o) => from(SIDES[i >> 1], p, q, o));
     this.laths.update(dt, lath, (i, p, q, o) => from(SIDES[i / 6 | 0], p, q, o)); this.nails.update(dt, lath, (i, p, q, o) => { q.copy(o.q); p.set(0.14, 0, 0).applyQuaternion(q).add(o.p); });
-    this.slime(dt, on['sticky-walls'], fuel['sticky-walls'] / TUNE.fuel['sticky-walls']); this.cases(dt, on.platforms);
+    this.slime(dt, on['sticky-walls'] && fuel['sticky-walls'] > 0, /* dry hands are ordinary hands again */ fuel['sticky-walls'] / TUNE.fuel['sticky-walls']); this.cases(dt, on.platforms);
     for (const o of this.planks.list) if (o.mine && !P.slabs.includes(o.s)) o.gone = true;
     this.planks.update(dt); this.bits.update(dt);
   }
