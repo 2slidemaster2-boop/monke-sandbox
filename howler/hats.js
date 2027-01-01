@@ -32,6 +32,12 @@ export const HATS = [
 ].map(({ name, price, parts }) => ({ name, price, geo: merge(parts) }));
 export const isHat = i => Number.isInteger(i) && i >= 0 && i < HATS.length;
 
+// which button this hand just slapped, or -1. gaps: how far it is from every button. It has to leave one before it can press it again
+export function slapped(held, hand, gaps) {
+  if (gaps[held[hand]] < 0.12) return -1;
+  return held[hand] = gaps.findIndex(d => d < 0.05);
+}
+
 const RICH = 9999999, LOCK = 1, FADE = 5, whole = n => Number.isInteger(n) && Math.abs(n) <= RICH; // everyone is rich until coins can be earned; LOCK and FADE in seconds
 export const LINES = 8; // what fits on the screen
 export class Wallet {
@@ -56,9 +62,7 @@ export class Wallet {
     }
     this.save(); return true;
   }
-  // gaps: how far this hand is from every button. It has to leave a button before it can press it again
   touch(hand, gaps, t) {
-    if (gaps[this.held[hand]] < 0.12) return false;
-    const i = this.held[hand] = gaps.findIndex(d => d < 0.05); return i >= 0 && this.press(i, t);
+    const i = slapped(this.held, hand, gaps); return i >= 0 && this.press(i, t);
   }
 }

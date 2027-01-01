@@ -27,7 +27,7 @@ a{color:#e8b13f}
 #say{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:10px 14px;border-radius:6px;background:#1a2521e6}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud" hidden><span id="who"></span><span id="state"></span></div><div id="dot" hidden></div><div id="say" role="status" hidden></div>
+<div id="hud" hidden><span id="who"></span><span id="state"></span><span id="buddy" hidden></span></div><div id="dot" hidden></div><div id="say" role="status" hidden></div>
 <div id="menu"><div id="card">
 <h1><img src="signs/howler-forest.png" alt="Howler Forest"></h1>
 <p class="dim">Room: <b id="room"></b>. Add #name to the link for a private room.</p>
@@ -36,7 +36,7 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, X mutes.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, X mutes.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
@@ -45,9 +45,10 @@ import * as T from '../cubes/three.module.min.js';
 import { Player, distance } from './loco.js';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js';
 import { Land, where, buttons, HOLE } from './shop.js?v=2'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=2';
-import { Wallet, isHat } from './hats.js?v=1';
-import { Howler, openness } from './howler.js?v=5'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
+import { drawShop } from './shop-look.js?v=3';
+import { Wallet, isHat } from './hats.js?v=2';
+import { Buddy } from './buddy.js?v=1';
+import { Howler, openness } from './howler.js?v=6'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -161,7 +162,7 @@ sky.renderOrder = -1; forest.add(sky);
 const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms);
 
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
-const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
+const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found', 'Claude buddy']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
 await Promise.all(Object.values(SIGNS).map(i => i.decode().catch(() => {}))); // a missing picture falls back to its words
 const sign = (el, t) => { if (el.dataset.t !== t) { el.dataset.t = t; el.replaceChildren(SIGNS[t].cloneNode()); } };
 function label(sprite, text, height) { // text that also works inside a headset
@@ -188,6 +189,7 @@ function thud(loud) { // a soft pat when a hand lands
   if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
   s.buffer = hiss; f.type = 'lowpass'; f.frequency.value = 500; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(mix); s.start(t, Math.random() * 0.3, 0.1);
 }
+const buddy = new Buddy({ Howler, scene: sc, forest, sprite, label, store, feel: () => { thud(0.4); hands.forEach(h => buzz(h, 0.6, 50)); } });
 function flat(dt) {
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), tilt = Q().setFromAxisAngle(V(1, 0, 0), pitch);
   P.headL.set(0, 1, 0);
@@ -336,7 +338,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const button = e => e.button === 2 ? 'mouse1' : 'mouse0';
-addEventListener('mousedown', e => { if (playing) keys[button(e)] = true; }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => { if (!playing) return; keys[button(e)] = true; if (!VR.on) buddy.click(HD, V(0, 0, -1).applyQuaternion(HQ)); }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointermove', e => { if (!playing || !document.pointerLockElement) return; P.setYaw(P.yaw - e.movementX * 0.0025); pitch = clamp(pitch - e.movementY * 0.0025, -1.5, 1.5); });
 if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { $('vr').hidden = !ok; if (ok) $('play').className = ''; }).catch(() => {});
 $('vr').onclick = async () => {
@@ -357,6 +359,7 @@ function frame(dt, fr) {
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
   const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); }); me.wear(wallet.worn);
    shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t);
+  buddy.update(dt, t, HD, VR.on ? P.hands : null); if ($('buddy').textContent !== buddy.state) { $('buddy').textContent = buddy.state; $('buddy').hidden = !buddy.on; }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   note.visible = VR.on && sayT > 0; micTag.visible = VR.on;
   if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; }
@@ -364,5 +367,5 @@ function frame(dt, fr) {
 }
 ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
-window.howlerGame = { wallet, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+window.howlerGame = { buddy, wallet, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>

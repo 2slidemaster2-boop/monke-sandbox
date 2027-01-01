@@ -1,7 +1,7 @@
 /* The howler: one skinned mesh plus the photo face, so each player costs two draw calls.
    Face texture made from "Howler Monkey" by Terry Kearney, CC0, Wikimedia Commons */
 import * as THREE from '../cubes/three.module.min.js';
-import { HATS, INK } from './hats.js?v=1';
+import { HATS, INK } from './hats.js?v=2';
 
 // SWAP THE FACE HERE: any 64x64 front-on PNG with transparent edges.
 // Line it up like this one: eyes 28% down and 18% either side of centre, nostrils 61% down, mouth 77% down.

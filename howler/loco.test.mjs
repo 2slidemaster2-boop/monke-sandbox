@@ -5,7 +5,8 @@ import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
 import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=2'; // also cuts the doorway into the cliff
-import { HATS, LINES, Wallet, isHat } from './hats.js?v=1';
+import { parse, Orders } from './buddy.js?v=1';
+import { HATS, LINES, Wallet, isHat } from './hats.js?v=2';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
@@ -204,6 +205,12 @@ buttons.forEach((b, i) => {
   const go = (k, slap) => run(p, k, () => { p.handL[1].lerp(slap ? b.p.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(0.25, 0.8, 0), 0.3); w.touch(1, buttons.map(o => distance(o, p.hands[1], n)), t += dt); });
   go(40); assert.equal(w.says(i, t), 'price'); go(200, true); assert.equal(w.says(i, t), 'are-you-sure', 'slap ' + i); assert.ok(!w.owned.size, 'resting bought it'); go(30); go(30, true); assert.ok(w.owned.has(i) && w.owned.size === 1 && w.worn === -1, 'second slap ' + i);
 });
+// the Claude buddy's orders come from outside: only known words get through, short and few
+assert.deepEqual(parse(' Say  Hi <b>you</b>!\r\nCOME;wave ; eval alert(1)\n\nsay\nconstructor;stop'), [{ verb: 'say', text: 'Hi <b>you</b>!' }, { verb: 'come', text: '' }, { verb: 'wave', text: '' }, { verb: 'stop', text: '' }]);
+for (const junk of [null, undefined, 5, {}, ['say x'], '', ';;;\n', '__proto__', 'say \u202e\u0007']) assert.deepEqual(parse(junk), []);
+assert.equal(parse('say ' + 'x'.repeat(5000))[0].text.length, 220); assert.equal(parse('wave;'.repeat(300)).length, 20); assert.equal(parse('say a\u0000b')[0].text, 'a b');
+const orders = new Orders(); assert.deepEqual(orders.add('wave;status;status;jump', 0), ['status']); assert.equal(orders.queue.length, 2); assert.deepEqual(orders.add('dance;stop;spin', 1), ['stop']); assert.deepEqual(orders.queue.map(o => o.verb), ['spin'], 'stop clears what came before');
+for (let i = 0; i < 50; i++) orders.add('wave;wave;wave', 2); assert.equal(orders.queue.length, 20, 'queue limit'); assert.deepEqual(orders.add('status', 3), [], 'rate limit'); assert.deepEqual(orders.add('status', 13), ['status']);
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {

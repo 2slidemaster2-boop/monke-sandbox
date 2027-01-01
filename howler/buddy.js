@@ -1,0 +1,149 @@
+/* The Claude buddy: a howler that a chat can steer. Its orders come from a topic on ntfy.sh that anybody who knows the
+   code can write to, so they are never trusted: only the words in VERBS do anything, and text is only ever painted on a canvas.
+   Nothing is sent or received until the player slaps the orange orb near the start. */
+import * as T from '../cubes/three.module.min.js';
+import { Player, ball, box, capsule, distance } from './loco.js';
+import { shapes, PIT } from './forest.js';
+import { Land, where } from './shop.js?v=2';
+import { slapped } from './hats.js?v=2';
+
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), M = V(), near = (dt, k) => 1 - Math.exp(-k * dt);
+const POST = V(1.6, 0, 3.4), ORB = ball(V(1.6, 0.68, 3.4), 0.1); shapes.push(Object.assign(capsule(POST, V(1.6, 0.52, 3.4), 0.05), { look: 'post' }));
+
+/* ---------- orders ---------- */
+const VERBS = ['say', 'come', 'follow', 'stay', 'wave', 'jump', 'dance', 'spin', 'stop', 'status'], LONG = 220, LINE = 20;
+export function parse(text) { // lines or ; between orders, anything unknown is dropped
+  if (typeof text !== 'string') return [];
+  return text.slice(0, 2000).split(/[\n;]/).slice(0, LINE).flatMap(line => {
+    const [verb, ...rest] = line.replace(/\p{C}/gu, ' ').trim().split(/\s+/), name = verb.toLowerCase(), words = name === 'say' ? [...rest.join(' ')].slice(0, LONG).join('') : '';
+    return VERBS.includes(name) && (words || name !== 'say') ? [{ verb: name, text: words }] : [];
+  });
+}
+export class Orders {
+  constructor() { this.queue = []; this.times = []; }
+  add(text, t) { // returns what cannot wait: stop and status. At most 10 messages in 10 seconds
+    this.times = this.times.filter(x => t - x < 10); if (this.times.length >= 10) return []; this.times.push(t);
+    const now = []; for (const o of parse(text)) { if (o.verb === 'stop') this.queue = []; if (o.verb === 'stop' || o.verb === 'status') now.push(o.verb); else if (this.queue.length < LINE) this.queue.push(o); }
+    return [...new Set(now)];
+  }
+}
+
+/* ---------- the line to the chat ---------- */
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 of them, without I, O, 0 and 1
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(n => LETTERS[n % 32]).join('');
+class Line {
+  constructor(code, got) { this.url = 'https://ntfy.sh/howler-claude-' + code.toLowerCase(); this.got = got; this.seen = new Set(); this.sent = {}; this.since = Date.now() / 1000 | 0; this.ok = false; }
+  open() {
+    const es = this.es = new EventSource(this.url + '/sse'), read = e => { if (es === this.es && typeof e.data === 'string') this.read(e.data); };
+    es.addEventListener('open', e => { this.ok = true; read(e); }); es.onmessage = read; es.onerror = () => { this.ok = false; };
+    this.timer = setInterval(async () => { // the stream can go silent on a headset, so now and then ask what was missed
+      if (document.hidden) return; try { const r = await fetch(`${this.url}/json?poll=1&since=${this.since}`, { referrerPolicy: 'no-referrer' }); if (r.ok && es === this.es) for (const l of (await r.text()).split('\n')) this.read(l); } catch (e) { }
+    }, 20000);
+  }
+  read(line) {
+    let d; try { d = JSON.parse(line); } catch (e) { return; } if (!d || typeof d !== 'object') return; if (Number.isInteger(d.time)) this.since = Math.max(this.since, d.time);
+    if (d.event !== 'message' || typeof d.id !== 'string' || this.seen.has(d.id)) return;
+    this.seen.add(d.id); if (this.seen.size > 200) this.seen.delete(this.seen.values().next().value); this.got(d.message);
+  }
+  send(o, lost = () => { }) {
+    const now = performance.now(); if (!this.es || now - this.sent[o.ev] < 1500) return; this.sent[o.ev] = now;
+    fetch(this.url + '-out', { method: 'POST', body: JSON.stringify(o), referrerPolicy: 'no-referrer' }).then(r => r.ok || lost(), lost);
+  }
+  close() { this.es.close(); this.es = null; clearInterval(this.timer); }
+}
+
+/* ---------- the howler ---------- */
+const REPLIES = ['Hi Claude!', 'Follow me!', 'Yes', 'No'], ROW = 0.13, WIDE = 0.48, LASTS = { wave: 2, jump: 0.9, dance: 4, spin: 1.1 }; // same order as in signs/quick-replies.png
+export class Buddy {
+  constructor({ Howler, scene, forest, sprite, label, store, feel }) {
+    Object.assign(this, { Howler, scene, sprite, label, store, feel, on: false, held: [-1, -1], last: [], orders: new Orders(), hands: [0, 1].map(() => ({ p: V(), q: new T.Quaternion(), curl: [0.4, 0.5, 0.5] })) });
+    const post = new T.Mesh(new T.CylinderGeometry(0.05, 0.065, 0.58, 8), new T.MeshLambertMaterial({ color: '#7a5a3d', flatShading: true })); post.position.copy(POST).setY(0.29);
+    this.orb = new T.Mesh(new T.IcosahedronGeometry(0.1, 2), new T.MeshBasicMaterial({ color: '#ff8a2b' })); this.orb.position.copy(ORB.p);
+    const name = sprite(); label(name, 'Claude buddy', 0.08); name.position.copy(ORB.p).y += 0.22; forest.add(post, this.orb, name);
+  }
+  build() {
+    this.body = new this.Howler(this.scene); const fur = this.body.skin.material, own = this.body.skin.material = fur.clone(); own.onBeforeCompile = fur.onBeforeCompile; own.color.set('#ff8a4a'); // the same fur, in orange
+    this.tag = this.sprite(); this.bubble = this.sprite(); this.P = new Player(new Land(PIT)); this.P.headL.set(0, 1, 0); this.P.handL.forEach(h => h.copy(this.P.headL)); // its real hands stay home, pose() only draws some
+    const c = document.createElement('canvas'), g = c.getContext('2d'), pic = new Image(), map = new T.CanvasTexture(c); c.width = 480; c.height = 256; map.colorSpace = T.SRGBColorSpace;
+    const draw = words => { REPLIES.forEach((r, i) => { g.fillStyle = '#17201c'; g.fillRect(0, i * 64, 480, 64); g.fillStyle = ['#c9622c', '#2d6fb5', '#2c8a3d', '#b5342b'][i]; g.fillRect(5, i * 64 + 4, 470, 56); }); if (words) g.drawImage(pic, 0, 0); map.needsUpdate = true; };
+    draw(); pic.onload = () => draw(true); pic.src = 'signs/quick-replies.png';
+    this.board = new T.Mesh(new T.PlaneGeometry(WIDE, ROW * 4), new T.MeshBasicMaterial({ map, side: T.DoubleSide })); this.scene.add(this.board);
+  }
+  toggle(at) {
+    this.on = !this.on; this.orb.material.color.set(this.on ? '#5fd94a' : '#ff8a2b'); if (!this.body) this.build();
+    for (const o of [this.body.g, this.tag]) o.visible = this.on; this.board.visible = false; this.hush();
+    if (!this.on) return this.line.close();
+    const saved = this.store('howler-claude-code'); this.code = /^[A-HJ-NP-Z2-9]{6}$/.test(saved) ? saved : newCode(); this.store('howler-claude-code', this.code);
+    this.orders = new Orders(); this.now = null; this.follow = false; this.beside(at); this.label(this.tag, 'CLAUDE  ' + this.code, 0.09);
+    this.line = new Line(this.code, text => { for (const verb of this.orders.add(text, performance.now() / 1000)) if (verb === 'status') this.status(); else { this.now = null; this.follow = false; this.hush(); } });
+    this.line.open(); this.line.send({ ev: 'hello' }); this.talk(`Hi! Tell the chat my code: ${this.code}`);
+  }
+  get state() { return this.on ? `Claude code ${this.code}${this.line.ok ? '' : ', connecting'}` : ''; }
+  status() {
+    const at = p => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1) });
+    this.line.send({ ev: 'status', area: where(this.you).shop ? 'shop' : this.you.y < -0.5 ? 'cave' : 'forest', player: at(this.you), claude: { ...at(this.P.head), doing: this.now ? this.now.verb : this.follow ? 'follow' : 'idle', queue: this.orders.queue.length } });
+  }
+  hush() { this.bubble.visible = false; this.talking = this.reading = 0; if (window.speechSynthesis) speechSynthesis.cancel(); }
+  talk(text, aloud = true) { // shown long enough to read at 138 words a minute
+    const time = Math.max(2.5, 1.2 + Math.max(text.split(' ').length, text.length / 6) / 2.3), c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 32px system-ui,sans-serif', lines = ['']; g.font = font;
+    for (let word of text.split(' ')) for (let i = 0; word; i++) {
+      let n = word.length; while (n > 1 && g.measureText(word.slice(0, n)).width > 540) n--; const bit = word.slice(0, n), line = lines.at(-1); word = word.slice(n);
+      if (line && g.measureText(line + ' ' + bit).width > 540) lines.push(bit); else lines[lines.length - 1] = line ? line + ' ' + bit : bit;
+    }
+    c.width = Math.ceil(Math.max(...lines.map(l => g.measureText(l).width))) + 40; c.height = lines.length * 40 + 28; g.fillStyle = '#f7f1e3'; g.fillRect(0, 0, c.width, c.height); g.font = font; g.fillStyle = '#1a2521'; g.textBaseline = 'middle'; lines.forEach((l, i) => g.fillText(l, 20, 34 + i * 40));
+    const m = this.bubble.material; if (m.map) m.map.dispose(); m.map = new T.CanvasTexture(c); m.map.colorSpace = T.SRGBColorSpace; m.needsUpdate = true;
+    this.size = [c.width / 600, c.height / 600]; this.bubble.visible = true; this.reading = time;
+    if (aloud) { this.talking = time; if (window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } }
+    return time;
+  }
+  beside(at) { // a free spot next to the player, or else the player's own
+    const W = this.P.world, n = V(), face = Math.atan2(at.x - this.P.head.x, at.z - this.P.head.z); W.focus(at); let spot = at.clone();
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4]) { const way = V(0, 0, -1.3).applyAxisAngle(UP, face + k * Math.PI / 4), p = at.clone().add(way); if (!W.cast(at, 0.16, way, 1.5) && W.near.every(s => distance(s, p, n) > 0.2)) { spot = p; break; } }
+    this.P.spawn(spot, this.P.yaw); this.stall = 0; this.best = 1e9;
+  }
+  targets() { // things to slap: the orb, the four answers, the buddy itself
+    const b = this.board, off = ball(V(0, -999, 0), 0), rows = REPLIES.map((r, i) => !this.on || !b.visible ? off : box(V(0, (1.5 - i) * ROW, 0).applyQuaternion(b.quaternion).add(b.position), V(WIDE / 2, ROW / 2 - 0.01, 0.02), b.quaternion));
+    return [where(this.you).forest ? ORB : off, ...rows, this.on ? ball(this.P.head, 0.13) : off];
+  }
+  press(i) {
+    if (i < 0) return; const t = performance.now(); if (t - this.last[i] < 800) return; this.last[i] = t; this.feel();
+    if (i === 0) return this.toggle(this.you);
+    if (i === 5) { this.line.send({ ev: 'poke' }); if (!this.now) this.now = { verb: 'jump' }; return; }
+    this.line.send({ ev: 'heard', text: REPLIES[i - 1] }, () => this.on && this.talk('Sorry, that did not reach the chat.', false)); this.talk('You: ' + REPLIES[i - 1], false);
+  }
+  click(from, way) { // without a headset: what the dot in the middle of the screen is on
+    const all = this.targets(); for (let d = 0; d < 3; d += 0.03) { M.copy(from).addScaledVector(way, d); const p = M.clone(), i = all.findIndex(s => distance(s, p, M) < 0.03); if (i >= 0) return this.press(i); }
+  }
+  update(dt, t, you, slaps) { // you: the player's head. slaps: their hands, in a headset
+    this.you = you; if (slaps) { const all = this.targets(); slaps.forEach((p, i) => this.press(slapped(this.held, i, all.map(s => distance(s, p, M))))); }
+    if (!this.on) return; const P = this.P;
+    // the next order
+    if (!this.now && (this.now = this.orders.queue.shift() || null)) { const { verb, text } = this.now; if (verb === 'say') this.now.left = this.talk(text); else if (verb === 'follow' || verb === 'stay') { this.follow = verb === 'follow'; this.now = null; } }
+    const now = this.now, doing = now ? now.verb : '';
+    if (now && now.left === undefined) { now.left = LASTS[doing] || 12; if (doing === 'jump') P.vel.y = 4.5; }
+    // walking
+    const to = V().subVectors(you, P.head).setY(0), far = to.length(), go = (this.follow || doing === 'come') && far > (this.walks ? 1.3 : 1.9); to.normalize();
+    if (go) {
+      if (!this.walks || far < this.best - 0.15) { this.best = far; this.stall = 0; } this.stall += dt;
+      if (far > 14 || this.stall > 2.5) this.beside(you); else if (this.stall > 1.2 && P.grounded) P.vel.y = 4;
+    } else if (doing === 'come') now.left = 0;
+    this.walks = go; if (!Number.isFinite(P.head.length()) || P.head.y < PIT.floor - 1) this.beside(you);
+    const pace = go ? Math.min(5, 2.2 + far * 0.3) : 0, k = near(dt, P.grounded ? 12 : 2); P.vel.x += (to.x * pace - P.vel.x) * k; P.vel.z += (to.z * pace - P.vel.z) * k; P.step(dt);
+    if (now && (now.left -= dt) <= 0) this.now = null;
+    // looks: turned to where it goes, or to the player
+    const turn = Math.atan2(-to.x, -to.z) - P.yaw; if (far > 0.3) P.setYaw(P.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * near(dt, 8)); this.beat = (this.beat || 0) + Math.hypot(P.vel.x, P.vel.z) * dt * 5;
+    const dance = doing === 'dance', yaw = new T.Quaternion().setFromAxisAngle(UP, P.yaw + (doing === 'spin' ? Math.PI * 2 * Math.min(1, Math.max(0, now ? now.left / LASTS.spin : 0)) : 0)), up = go ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2(you.y - P.head.y, far)));
+    const eye = P.head.clone(); if (dance) eye.y += Math.abs(Math.sin(t * 7)) * 0.07;
+    this.hands.forEach((h, i) => {
+      const s = i ? 1 : -1, step = this.beat + i * Math.PI, high = dance || doing === 'wave' && i;
+      if (high) M.set(s * 0.36 + Math.sin(t * 11) * 0.09, dance ? 0.12 + Math.sin(t * 7 + i * Math.PI) * 0.2 : 0.3, -0.16); else if (!P.grounded) M.set(s * 0.36, -0.15, -0.2); else M.set(s * 0.25, -0.43 + (go ? Math.max(0, Math.cos(step)) * 0.12 : 0), -0.14 - (go ? Math.sin(step) * 0.26 : 0));
+      h.p.lerp(M.applyQuaternion(yaw).add(eye), h.p.distanceTo(eye) > 2 ? 1 : near(dt, 25)); h.q.copy(yaw).multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), high ? 1.3 : -0.9));
+    });
+    this.talking -= dt; this.body.pose(eye, yaw.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(up, 0, dance ? Math.sin(t * 7) * 0.25 : 0))), this.hands, this.talking > 0.6 ? 0.25 + 0.25 * Math.sin(t * 17) : 0, dt);
+    this.tag.position.copy(eye).y += 0.34; if ((this.reading -= dt) <= 0) this.bubble.visible = false; const big = Math.max(1, Math.min(3, far / 2.2)), [w, h] = this.size; this.bubble.scale.set(w * big, h * big, 1); this.bubble.position.copy(eye).y += 0.42 + h * big / 2; // still readable from further away
+    // the answers stand still next to it until somebody walks away
+    const b = this.board; if (go || far > 3.5) b.visible = false; else if (far > 0.5 && (!b.visible || b.anchor.distanceTo(P.head) > 0.6)) {
+      b.visible = true; b.anchor = P.head.clone(); b.position.copy(P.head).addScaledVector(to, 0.3).add(V(-to.z, 0, to.x).multiplyScalar(-0.62)).y = P.head.y + 0.08; b.rotation.y = Math.atan2(you.x - b.position.x, you.z - b.position.z);
+    }
+  }
+}

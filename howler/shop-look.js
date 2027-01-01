@@ -2,8 +2,8 @@
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
 import { pieces, PLACE, TURN } from './shop.js?v=2';
-import { HATS, LINES, INK, ink, merge } from './hats.js?v=1';
-import { headShape } from './howler.js?v=5';
+import { HATS, LINES, INK, ink, merge } from './hats.js?v=2';
+import { headShape } from './howler.js?v=6';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
