@@ -1,7 +1,8 @@
 /* The mod menu's way from a plank strapped to the left forearm to a board in the left hand. Everything is worked out from one number p,
    0 on the arm and 1 open, so closing is opening backwards and turning round halfway just works. shop-look.js makes the planks. */
 import * as T from '../cubes/three.module.min.js';
-import { box } from './loco.js?v=3';
+import { box } from './loco.js?v=4';
+import { MODS } from './hats.js?v=5';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), X = V(1, 0, 0), Z = V(0, 0, 1);
 const OPEN = 0.8, CLOSE = 0.5, HELD = 0.2, FULL = 0.38, EACH = 0.1; // seconds, then p: in the hand, full size, and how long each plank takes to unfold
@@ -19,8 +20,9 @@ export class ModMenu {
   constructor(model, clack) { Object.assign(this, model, { clack, p: 0, open: false }); } // model: see shop-look.js. hinges: one between every two planks, from the top
   // the places for mods, as things to touch: only when the menu is open
   slots() { return this.p < 1 || !this.board.visible ? [] : this.places.map((_, i) => { const d = this.designs[i + 1]; d.updateWorldMatrix(true, false); return box(d.getWorldPosition(V()), V(0.22, 0.04, 0.02).multiply(d.getWorldScale(V())), d.getWorldQuaternion(Q())); }); }
-  update(dt, owned, elbow, wrist, hand, mods, long) { // mods: for each place, 0 there is none, 1 off, 2 on. long: with long arms the hands are further away, so it gets as much bigger and looks the same
-    mods.forEach((m, i) => { this.designs[i + 1].geometry = m ? this.places[i][m - 1] : this.empty; });
+  update(dt, owned, elbow, wrist, hand, mods, long, fuel) { // fuel: how much is left of each mod that has any, see gauges in shop-look.js
+    // mods: for each place, 0 there is none, 1 off, 2 on. long: with long arms the hands are further away, so it gets as much bigger and looks the same
+    mods.forEach((m, i) => { this.designs[i + 1].geometry = m ? this.places[i][m - 1] : this.empty; const g = this.gauges[i]; if (g) { g.visible = m === 2; g.geometry.setDrawRange(0, Math.ceil(fuel[MODS[i]] * 10 - 1e-6) * 6); } });
     const { board, straps } = this; board.visible = straps.visible = owned; if (!owned) return;
     const [p, met] = advance(this.p, this.open, dt), slide = smooth(part(p, 0, HELD)), grow = spring(part(p, HELD, FULL - HELD)); this.p = p; met.forEach(i => this.clack(i));
     // on the arm, near the wrist, on the side the player sees

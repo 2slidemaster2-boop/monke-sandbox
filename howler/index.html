@@ -27,7 +27,7 @@ a{color:#e8b13f}
 #say{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:10px 14px;border-radius:6px;background:#1a2521e6}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud" hidden><span id="who"></span><span id="state"></span><span id="buddy" hidden></span></div><div id="dot" hidden></div><div id="say" role="status" hidden></div>
+<div id="hud" hidden><span id="who"></span><span id="state"></span><span id="buddy" hidden></span><span id="fuel" hidden></span></div><div id="dot" hidden></div><div id="say" role="status" hidden></div>
 <div id="menu"><div id="card">
 <h1><img src="signs/howler-forest.png" alt="Howler Forest"></h1>
 <p class="dim">Room: <b id="room"></b>. Add #name to the link for a private room.</p>
@@ -36,19 +36,19 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a platform under that hand.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, hold Q or E for a platform under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a platform under that hand. You get 3 seconds of flying, 5 seconds on sticky walls and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, hold Q or E for a platform under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, TUNE, distance } from './loco.js?v=3';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=3';
-import { Land, where, fence, buttons, HOLE } from './shop.js?v=5'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=7';
+import { Player, World, TUNE, distance } from './loco.js?v=4';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=4';
+import { Land, where, buttons, HOLE } from './shop.js?v=6'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=8';
 import { Wallet, isHat, MENU, MODS, slapped } from './hats.js?v=5';
-import { ModMenu, PLANKS } from './menu.js?v=3';
-import { Buddy } from './buddy.js?v=6';
+import { ModMenu, PLANKS } from './menu.js?v=4';
+import { Buddy } from './buddy.js?v=7';
 import { Howler, openness } from './howler.js?v=10'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -175,7 +175,7 @@ function label(sprite, text, height) { // text that also works inside a headset
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; sprite.material.map = t; sprite.material.needsUpdate = true; sprite.scale.set(height * c.width / 60, height, 1);
 }
 const sprite = (over = false) => { const s = new T.Sprite(new T.SpriteMaterial({ fog: false, transparent: true, depthTest: !over })); if (over) s.renderOrder = 9; sc.add(s); return s; };
-const note = sprite(true), micTag = sprite(true); let sayT = 0; note.visible = micTag.visible = false;
+const note = sprite(true), micTag = sprite(true), fuelTag = sprite(true); let sayT = 0; note.visible = micTag.visible = fuelTag.visible = false;
 function say(t) { sayT = 1.5 + t.split(' ').length / 2.3; sign($('say'), t); $('say').hidden = VR.on; label(note, t, 0.07); }
 
 /* ---------- me ---------- */
@@ -243,10 +243,12 @@ let flipT = 0, pressed = [0, -1]; // pressed: as in the shop, a hand has to leav
 function flipMod(i) { const t = performance.now(); if (t < flipT || !wallet.flip(MODS[i])) return; flipT = t + 700; thud(0.5); buzz(hands[1], 1, 60); }
 const aimedMod = () => planks.slots().findIndex((s, i) => { const hit = wallet.owned.has(MODS[i]) && new World([s]).cast(HD, 0, V(0, 0, -1).applyQuaternion(HQ), 2); return hit && distance(s, hit.point, M) < 0.01; }); // the ground can be hit too
 const slabs = [0, 1].map(() => { const m = new T.Mesh(new T.BoxGeometry(...TUNE.slab.map(n => n * 2)), new T.MeshLambertMaterial({ map: TEX.wood })); m.visible = false; sc.add(m); return m; });
+const held = [false, false], NAMES = { fly: 'Fly', 'sticky-walls': 'Sticky walls', platforms: 'Platforms' };
+const fuelText = () => Object.keys(NAMES).filter(m => wallet.on.has(m) && P.fuel[m] < TUNE.fuel[m]).map(m => `${NAMES[m]} ${Math.ceil(P.fuel[m])}${m === 'platforms' ? '' : 's'}`).join('   '); // what is left, and nothing while all of it is
 function powers(fly, aim, holds, under) { // what the mods do, just before the player moves
-  const on = m => playing && wallet.on.has(m); P.reach = wallet.on.has('long-arms') ? 1.8 : 1; P.sticky = on('sticky-walls'); P.fly = fly && on('fly') ? fence(HD, V(0, 0, -6).applyQuaternion(aim)) : null;
+  const on = m => playing && wallet.on.has(m); P.reach = wallet.on.has('long-arms') ? 1.8 : 1; P.sticky = on('sticky-walls'); P.fly = fly && on('fly') ? V(0, 0, -2.5).applyQuaternion(aim) : null; // slow: a walk is 3.5
   holds.forEach((hold, i) => {
-    const want = !!hold && on('platforms'); if (want === !!P.slabs[i]) return; P.slab(i, want ? under(i) : null); slabs[i].visible = want; if (!want) return;
+    const want = !!hold && on('platforms'); if (want === held[i]) return; held[i] = want; P.slab(i, want ? under(i) : null); slabs[i].visible = !!P.slabs[i]; if (!P.slabs[i]) return; // none left: press again after standing on the ground
     slabs[i].position.copy(P.slabs[i].p); slabs[i].quaternion.copy(P.slabs[i].q); thud(0.4); buzz(hands[i], 0.6, 40);
   });
 }
@@ -264,7 +266,7 @@ function move(dt, fr) {
     if (!started) { view.position.add(V(0.9, 0.1, -1.6)); view.rotation.set(-0.05, 2.75, 0); } // the menu looks at your howler
     else if (third) view.position.add(V(0.5, 0.35, 1.9).applyAxisAngle(V(1, 0, 0), pitch));
   }
-  me.firstPerson(VR.on || started && !third); me.pose(HD, HQ, hands, VO.mouth, dt); planks.update(dt, wallet.owned.has(MENU), ...me.arm(0), hands[0], MODS.map(m => wallet.owned.has(m) ? wallet.on.has(m) ? 2 : 1 : 0), VR.on ? P.long[0] : 1);
+  me.firstPerson(VR.on || started && !third); me.pose(HD, HQ, hands, VO.mouth, dt); planks.update(dt, wallet.owned.has(MENU), ...me.arm(0), hands[0], MODS.map(m => wallet.owned.has(m) ? wallet.on.has(m) ? 2 : 1 : 0), VR.on ? P.long[0] : 1, P.fuel);
   if (VR.on) flipMod(slapped(pressed, 1, planks.slots().map(s => distance(s, P.hands[1], M))));
 }
 
@@ -375,7 +377,7 @@ $('vr').onclick = async () => {
   $('vr').disabled = true; let s = null;
   try {
     begin(); s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }); let space = 'local-floor'; try { await s.requestReferenceSpace(space); } catch (e) { space = 'local'; }
-    s.addEventListener('end', () => { VR.on = false; const at = HD.clone(); P.headL.set(0, 1, 0); P.spawn(at, P.yaw); pitch = 0; micTag.visible = note.visible = false; menu(true); size(); });
+    s.addEventListener('end', () => { VR.on = false; const at = HD.clone(); P.headL.set(0, 1, 0); P.spawn(at, P.yaw); pitch = 0; micTag.visible = note.visible = fuelTag.visible = false; menu(true); size(); });
     ren.xr.setReferenceSpaceType(space); await ren.xr.setSession(s); VR.init = false; VR.on = true; menu(false); $('dot').hidden = true; say('Push off with your hands');
   } catch (e) { if (s) s.end().catch(() => {}); $('net').textContent = 'VR did not start: ' + e.message; }
   $('vr').disabled = false;
@@ -391,9 +393,10 @@ function frame(dt, fr) {
    shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t);
   buddy.update(dt, t, HD, VR.on ? P.hands : null); if ($('buddy').textContent !== buddy.state) { $('buddy').textContent = buddy.state; $('buddy').hidden = !buddy.on; }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
-  note.visible = VR.on && sayT > 0; micTag.visible = VR.on;
-  if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; }
-  if (at.shop) shop.mirror.draw(ren, sc, rig, ren.xr.isPresenting ? ren.xr.getCamera().cameras : [view], on => { me.firstPerson(!on && (VR.on || started && !third)); note.visible = !on && VR.on && sayT > 0; micTag.visible = !on && VR.on; }); // with a head on
+  const left = fuelText(); if ($('fuel').textContent !== left) { $('fuel').textContent = left; $('fuel').hidden = !left; if (left) label(fuelTag, left, 0.035); }
+  note.visible = VR.on && sayT > 0; micTag.visible = VR.on; fuelTag.visible = VR.on && !!left;
+  if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; fuelTag.position.copy(hands[1].p).y += 0.11; }
+  if (at.shop) shop.mirror.draw(ren, sc, rig, ren.xr.isPresenting ? ren.xr.getCamera().cameras : [view], on => { me.firstPerson(!on && (VR.on || started && !third)); note.visible = !on && VR.on && sayT > 0; micTag.visible = !on && VR.on; fuelTag.visible = !on && VR.on && !!left; }); // with a head on
   ren.render(sc, view);
 }
 ren.compile(sc, view); // or the first look into the shop would stutter

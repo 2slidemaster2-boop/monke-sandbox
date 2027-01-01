@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=3';
-import { shapes, EDGE } from './forest.js?v=3';
+import { World, box } from './loco.js?v=4';
+import { shapes, leanBack } from './forest.js?v=4';
 import design from './shop-design.js?v=1';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
@@ -33,10 +33,11 @@ export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), sho
 
 // the cliff with a doorway in it: left, right and above. Only its front stays, the wood room is right behind
 const THIN = 1.45, wide = cliff.half.x, top = cliff.p.y + cliff.half.y, low = cliff.p.y - cliff.half.y, part = (x, X, y, Y) => Object.assign(solid(V((x + X) / 2, (y + Y) / 2, FACE - THIN), V((X - x) / 2, (Y - y) / 2, THIN)), { look: 'cliff' });
-shapes.splice(shapes.indexOf(cliff), 1, part(6.5 - wide, 5.05, low, top), part(7.95, 6.5 + wide, low, top), part(5.05, 7.95, 2.9, top));
-// its neighbour reaches into that room too
-const next = shapes.filter(s => s.look === 'cliff')[21];
-shapes[shapes.indexOf(next)] = Object.assign(box(V(0, 0, THIN - next.half.z).applyQuaternion(next.q).add(next.p), next.half.clone().setZ(THIN), next.q), { look: 'cliff' });
+const DOOR = 5.2, next = shapes.filter(s => s.look === 'cliff')[19], front = [part(6.5 - wide, 5.05, low, DOOR), part(7.95, 6.5 + wide, low, DOOR), part(5.05, 7.95, 2.9, DOOR)]; // upright up to here, over the sign
+// its neighbour reaches into that room too, so only its front stays there as well
+const cut = (y, Y) => Object.assign(box(V(0, 0, THIN - next.half.z).applyQuaternion(next.q).add(next.p).setY((y + Y) / 2), V(next.half.x, (Y - y) / 2, THIN), next.q), { look: 'cliff' }), peak = next.p.y + next.half.y;
+const leaning = [...shapes.filter(s => s.look === 'cliff' && s !== cliff && s !== next).flatMap(s => leanBack(s)), ...leanBack(part(6.5 - wide, 6.5 + wide, DOOR, top), DOOR, 1, 1), ...leanBack(cut(DOOR, peak), DOOR, -1, 1)];
+shapes.splice(0, Infinity, ...shapes.filter(s => s.look !== 'cliff'), ...front, cut(low, DOOR), ...leaning);
 export const HOLE = [[-4.25, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5]].map(([x, z]) => V(x, 0, z).applyQuaternion(TURN).add(PLACE)); // no lawn here, it would show through the floors
 
 /* Where somebody is. shop: far enough in that only the shop can be touched, and its rooms can come into view.
@@ -44,10 +45,6 @@ export const HOLE = [[-4.25, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5]].m
 export function where(p) {
   const { x, y, z } = toShop(p), inside = x > -4.25 && x < 8.5 && y > -1 && y < 3 && z > -12.5 && z < 5.6;
   return { shop: inside, forest: !inside || x > 4.2 && z > 0.5 };
-}
-export function fence(p, v) { // flying speed v at p, without what would leave the map over the cliffs
-  const r = Math.hypot(p.x, p.z), out = V(p.x / r, 0, p.z / r), k = v.dot(out); if (p.y > 4 && r > EDGE - 1.5 && k > 0) v.addScaledVector(out, -k); // lower down the cliffs are in the way, and the shop is in one
-  if (p.y > 30) v.y = Math.min(0, v.y); return v;
 }
 export class Land extends World {
   constructor(pit) { super(shapes, pit); this.all = [...shapes, ...shop]; }

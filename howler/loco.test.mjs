@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Camera } from '../cubes/three.module.min.js';
-import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=3';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=3';
-import { Land, shop, where, fence, buttons, PLACE, TURN } from './shop.js?v=5'; // also cuts the doorway into the cliff
-import { parse, Orders, Line } from './buddy.js?v=6';
-import { advance, MARKS, PLANKS } from './menu.js?v=3';
+import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=4';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=4';
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=6'; // also cuts the doorway into the cliff
+import { parse, Orders, Line } from './buddy.js?v=7';
+import { advance, MARKS, PLANKS } from './menu.js?v=4';
 import { behind } from './mirror.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
@@ -49,13 +49,24 @@ p = make(); p.reach = 1.8; p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, 1, 
 p = make([box(V(0, 5, -4), V(5, 9, 0.2))]); run(p, 20); p.fly = V(0, 4, -4); run(p, 36); assert.ok(p.vel.distanceTo(p.fly) < 0.6 && p.head.y > 1.3, 'flies'); p.fly = V(0, 1, -6);
 run(p, 150, () => p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.9, -0.8))); near(p.head.z, -3.65, 0.01, 'stopped by the wall'); p.fly = null; { let fast = 0, out = -9; const v = p.vel.length(), y = p.head.y; run(p, 40, k => { fast = Math.max(fast, Math.hypot(p.vel.x, p.vel.z), p.vel.y); out = Math.max(out, p.head.z); }); assert.ok(fast <= v + 0.01 && out < -3.5 && p.head.y < y - 0.5, `let go at ${v}: ${fast} ${out}`); }
 rest(p); run(p, 300); near(p.head.y, 0.49, 0.01, 'and lands'); assert.ok(p.loose.every(l => !l), 'hands work again');
-for (let k = 0; k < 12; k++) { const a = k * 0.52; p = make([], V(Math.cos(a) * 38, 6, Math.sin(a) * 38)); for (let i = 0; i < 400; i++) { p.fly = fence(p.head, V(Math.cos(a) * 4, 4, Math.sin(a) * 4)); p.step(dt); } assert.ok(Math.hypot(p.head.x, p.head.z) < 45 && p.head.y < 32, 'flew off the map'); }
+// what the mods use up. 3 s in the air, and only real ground brings it back: not the air, not an own platform, not a wall
+{ const full = TUNE.fuel; assert.deepEqual(full, { fly: 3, 'sticky-walls': 5, platforms: 5 }); p = make(); run(p, 20); let flown = 0, y = 0, top = 0; run(p, 300, () => { p.fly = V(0, 2.5, 0); top = Math.max(top, p.head.y); if (p.fuel.fly > 0) flown += dt; else if (!y) y = p.head.y; });
+  near(flown, 3, 0.03, 'flying time'); assert.ok(y > 5 && y < 8.1 && top < 8.5, 'slowly ' + y); p = make([], V(0, 9, 0)); p.fuel = { fly: 0, 'sticky-walls': 0, platforms: 1 }; p.fly = V(0, 5, 0); run(p, 1); assert.ok(!p.fly && p.vel.y < 0, 'empty');
+  p.slab(1, p.head.clone().setY(p.head.y - 0.5)); run(p, 100); assert.ok(p.grounded && p.head.y > 8, 'stands on its platform'); assert.deepEqual(p.fuel, { fly: 0, 'sticky-walls': 0, platforms: 0 }, 'which fills nothing'); p.slab(0, p.head); assert.ok(!p.slabs[0], 'none left');
+  p.slab(1, null); run(p, 60); assert.equal(p.fuel.fly, 0, 'nor does falling'); run(p, 200); assert.deepEqual(p.fuel, full, 'the ground does'); let made = 0; p = make([], V(0, 9, 0)); for (let i = 0; i < 9; i++) { p.slab(0, p.head); made += !!p.slabs[0]; p.slab(0, null); } assert.equal(made, 5, 'platforms');
+  p = make(); p.fuel.fly = 0; run(p, 20); assert.equal(p.fuel.fly, 3); p = make([], V(0, 1, 0)); p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.2, 0)); p.fuel.fly = 0; run(p, 40); assert.ok(!p.grounded && p.fuel.fly === 3, 'standing on the hands counts'); }
 
 // sticky hands hold on a bare wall, a little off it too, climb it hand over hand, and let go when pulled off
 const wall = () => { p = make([box(V(0, 10, -0.7), V(3, 11, 0.1))]); run(p, 20); }, reachOut = (i, y, z) => p.handL[i].set(i ? 0.2 : -0.2, y, z);
 const hang = sticky => { wall(); p.sticky = sticky; p.spawn(V(0, 3, 0)); run(p, 12, k => reachOut(1, 1.2, -0.7 * k)); run(p, 20); const y = p.head.y; run(p, 10, k => reachOut(1, 1.2, -0.7 + 0.07 * k)); run(p, 144); return y - p.head.y; };
-assert.ok(hang(false) > 1, 'an ordinary hand slips off'); near(hang(true), 0, 0.02, 'a sticky one holds'); { const y = p.head.y, v = p.hands[1].clone(); near(p.hands[1].distanceTo(v), 0, 1e-9, 'no sliding'); run(p, 6, k => reachOut(1, 1.2, -0.63 + 0.3 * k)); run(p, 20); assert.ok(p.head.y < y - 0.2, 'lets go'); }
-wall(); p.sticky = true; run(p, 10, k => reachOut(1, 1.3, -0.65 * k)); for (let c = 0; c < 12; c++) { const i = c % 2, o = 1 - i; run(p, 24, k => { reachOut(o, 1.3 - 0.6 * k, -0.68); reachOut(i, 0.7 + 0.6 * k, -0.35); }); run(p, 8, k => reachOut(i, 1.3, -0.35 - 0.37 * k)); } assert.ok(p.head.y > 5, 'climbs a wall ' + p.head.y);
+assert.ok(hang(false) > 1, 'an ordinary hand slips off'); near(hang(true), 0, 0.02, 'a sticky one holds'); near(p.fuel['sticky-walls'], 5 - 176 * dt, 0.15, 'for a price'); { const y = p.head.y, v = p.hands[1].clone(); near(p.hands[1].distanceTo(v), 0, 1e-9, 'no sliding'); run(p, 6, k => reachOut(1, 1.2, -0.63 + 0.3 * k)); run(p, 20); assert.ok(p.head.y < y - 0.2, 'lets go'); }
+wall(); p.sticky = true; run(p, 10, k => reachOut(1, 1.3, -0.65 * k)); for (let c = 0; c < 12; c++) { p.fuel['sticky-walls'] = 5; const i = c % 2, o = 1 - i; run(p, 24, k => { reachOut(o, 1.3 - 0.6 * k, -0.68); reachOut(i, 0.7 + 0.6 * k, -0.35); }); run(p, 8, k => reachOut(i, 1.3, -0.35 - 0.37 * k)); } assert.ok(p.head.y > 5, 'climbs a wall ' + p.head.y);
+
+// on a cliff that leans as the real ones do an ordinary hand slips, a sticky one holds for 5 s and then slips too, and it still pushes the body off
+{ const tilt = p.q.clone().setFromAxisAngle(V(1, 0, 0), -17 * Math.PI / 180), cliff = Object.assign(box(V(0, 12, -0.1).applyQuaternion(tilt).add(V(0, 0, -0.6)), V(3, 14, 0.1), tilt), { slick: true }), at = y => V(0, y, -0.55 - Math.tan(17 * Math.PI / 180) * y + 0.55);
+  const cling = sticky => { p = make([cliff], at(6)); p.sticky = sticky; run(p, 12, k => reachOut(1, 1.2, -0.7 * k)); let held = 0; for (const y = p.head.y; p.head.y > y - 0.3 && held < 9; held += dt) run(p, 1); run(p, 300); return held; };
+  const bare = cling(false); assert.ok(bare < 1 && p.head.y < 1, 'slips ' + bare); const held = cling(true); assert.ok(held > 4.5 && held < 5.6 && p.head.y < 1.5, `held ${held} ${p.head.y}`);
+  p = make([cliff], at(6)); run(p, 6, k => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 1, -0.3 * k))); run(p, 6, k => p.handL.forEach(h => h.setZ(-0.3 - 0.5 * k))); assert.ok(p.vel.z > 1, 'pushes off ' + p.vel.z); }
 
 // platforms: never move the body by appearing or going, even through it, carry a hand and a body, one per hand
 p = make([], V(0, 3, 0)); run(p, 5, () => reachOut(0, 0.7, 0)); { const q = make([], V(0, 3, 0)); run(q, 5, () => q.handL[0].set(-0.2, 0.7, 0)); p.slab(0, p.hands[0]); assert.ok(p.slabs[0].soft); p.slab(0, p.hands[0]); assert.equal(p.world.extra.length, 1);
@@ -163,7 +174,7 @@ for (const s of shapes.filter(s => ['rock', 'caverock', 'bark', 'pillar'].includ
 }
 
 // all the other mods at once, switched on and off at random moments
-function mess(round, i) {
+function mess(round, i) { p.fuel = { ...TUNE.fuel }; // never empty, so wilder than anybody can
   p.sticky = round % 3 === 1 && i % 150 > 40; if (i % 60 === 0) p.fly = round % 4 === 2 && i % 120 ? dir().multiplyScalar(6) : null; if (!i) p.world.extra = [];
   if (round % 3 === 2 && i % 25 === 0) { const k = i / 25 % 2; p.slab(k, p.slabs[k] ? null : p.hands[k]); }
 }
@@ -277,6 +288,27 @@ for (let i = 0; i < 200; i++) {
   const eye = V(rnd(-3, 3), rnd(-1, 1), rnd(0.1, 9)), thing = V(rnd(-3, 3), rnd(-1, 1), rnd(0.1, 9)), cam = new Camera(), W = 4.9, H = 1.9; behind(cam, eye, W, H); cam.updateMatrixWorld();
   const spot = eye.clone().lerp(V(thing.x, thing.y, -thing.z), eye.z / (eye.z + thing.z)), seen = thing.clone().project(cam); near(-seen.x * W / 2, spot.x, 1e-6, 'mirrored'); near(seen.y * H / 2, spot.y, 1e-6, 'mirrored'); assert.ok(Math.abs(seen.z) < 1);
 }
+// the cliffs: closed all round at every height, by looking at every spot a head can get to in flat slices
+const cliffs = world.all.filter(s => ['cliff', 'sky'].includes(s.look)), leaning = cliffs.filter(s => s.look === 'cliff' && V(0, 1, 0).applyQuaternion(s.q).angleTo(V(s.p.x, 0, s.p.z)) < 1.35); assert.equal(leaning.length, 32, 'all of them lean outwards');
+for (let y = 0.3; y < 38; y += y < 6 ? 0.5 : 1.5) {
+  const around = cliffs.filter(s => Math.abs(s.p.y - y) < s.reach), N = 2900, seen = new Set(), todo = [0]; // a tenth of a metre each way
+  while (todo.length) {
+    const key = todo.pop(); if (seen.has(key)) continue; const a = (key % N) / N * Math.PI * 2, j = Math.floor(key / N), r = 42 + j * 0.1, at = V(Math.sin(a) * r, y, Math.cos(a) * r);
+    if (where(at).shop || around.some(s => distance(s, at, n) < 0.14)) continue; assert.ok(r < 51, `gap in the cliffs at ${a} ${y}`); seen.add(key);
+    todo.push((key % N + 1) % N + j * N, (key % N + N - 1) % N + j * N, key + N); if (j) todo.push(key - N);
+  }
+}
+// and with all the mods at once, never empty, flying outwards and clawing at them: everywhere, from the foot to over the top
+let out = 0, over = 0;
+for (let k = 0; k < 96; k++) {
+  const a = k / 96 * Math.PI * 2, u = V(Math.sin(a), 0, Math.cos(a)), h = 3 + k % 7 * 4; p = new Player(world); p.headL.set(0, 1, 0); rest(p); let r = 41.5, from; do from = u.clone().multiplyScalar(r).setY(h); while ((r -= 0.5) > 30 && shapes.some(s => distance(s, from, n) < 0.3)); p.spawn(from, a + Math.PI); const to = [V(), V()]; p.reach = k % 2 ? 1.8 : 1;
+  run(p, 500, (_, i) => {
+    p.fuel = { ...TUNE.fuel }; p.sticky = k % 3 > 0; p.fly = i % 200 < (k % 3 === 1 ? 60 : 150) ? u.clone().multiplyScalar(6).add(V(0, rnd(-1, 5), 0)).addScaledVector(V(u.z, 0, -u.x), rnd(-6, 6)) : null; if (k % 4 === 3 && i % 25 === 0) p.slab(i / 25 % 2, p.hands[i / 25 % 2]);
+    if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((q, j) => q.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.addScaledVector(u, 12);
+    if (!where(p.head).shop) out = Math.max(out, Math.hypot(p.head.x, p.head.z)); over = Math.max(over, p.head.y);
+  }); world.extra = [];
+}
+console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${out} ${over}`);
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {

@@ -1,9 +1,10 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=5';
+import { pieces, PLACE, TURN } from './shop.js?v=6';
 import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5';
-import { PLANKS, TALL, THICK } from './menu.js?v=3';
+import { TUNE } from './loco.js?v=4';
+import { PLANKS, TALL, THICK } from './menu.js?v=4';
 import { Mirror } from './mirror.js?v=1';
 import { headShape } from './howler.js?v=10';
 
@@ -82,6 +83,8 @@ export async function drawShop(wallet) {
   // the mods: black bars with their names, in the shop and in their places in the menu, there with their state
   const bars = MODS.map((mod, i) => { const o = new T.Mesh(merge([plain(new T.BoxGeometry(0.74, 0.11, 0.11), 'bar-' + mod), ...[0, Math.PI].map(a => write('bar-' + mod, 0.056, 0, 0, 0.057).rotateY(a))]), text); o.position.set(-2.75, 1.15, -4.25 - i); rooms.add(o); return o; });
   mine.empty = designs[1]; mine.places = MODS.map(mod => ['off', 'on'].map(state => merge([plain(new T.BoxGeometry(0.44, 0.08, 0.03), 'bar-' + mod), write('bar-' + mod, mod.length > 10 ? 0.026 : 0.034, -0.215, 0, 0.0165, 0, 1), plain(new T.BoxGeometry(0.11, 0.058, 0.012).translate(0.155, 0, 0.0165), state), write(state, 0.03, 0.155, 0, 0.024)])));
+  // what is left of a mod, along the bottom of its bar: one piece for each second or platform, made of ten bits, so the menu can just draw fewer
+  mine.gauges = MODS.map((mod, i) => { const units = TUNE.fuel[mod]; if (!units) return null; const wide = 0.3 / units, g = new T.Mesh(merge(Array.from({ length: units * 10 }, (_, k) => plain(new T.PlaneGeometry(wide * 0.09, 0.009).translate(-0.215 + wide * (Math.floor(k / 10) + 0.05 + (k % 10) * 0.09), -0.031, 0.0165), 'on'))), text); mine.designs[i + 1].add(g); return g; });
   // mod menus on show above the stumps: a board with a coloured edge and rows of buttons, the same on both sides
   const menus = pieces.filter(o => o.kind === 'stump').map((o, i) => {
     if (!i) { wood.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(wood); return wood; }

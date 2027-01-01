@@ -31,6 +31,7 @@ export const TUNE = {
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
   shoulder: 0.3, grow: 1.6,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
   letGo: 0.1, leap: 2.5, slab: [0.25, 0.02, 0.25],        // nor are sticky hands, which let go when pulled back this far or at this speed, and platforms (half sizes)
+  fuel: { fly: 3, 'sticky-walls': 5, platforms: 5 },       // seconds in the air, seconds on a wall and how many platforms, until the next time on real ground
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ID = new Quaternion();
@@ -128,7 +129,7 @@ export class World {
     }
     if (!who) return null;
     const c = V().copy(o).addScaledVector(u, best), d = distance(who, c, n);
-    return { distance: best, point: c.addScaledVector(n, -d), normal: n };
+    return { distance: best, point: c.addScaledVector(n, -d), normal: n, shape: who };
   }
 }
 
@@ -143,6 +144,7 @@ export class Player {
     this.reach = 1; this.long = [1, 1]; // how long the arms should be, and how long each is by now
     this.fly = null; this.loose = [false, false]; // the speed to fly at. Loose hands touch without moving the body: both in flight, and after it until they are free
     this.sticky = false; this.grip = [null, null]; this.slabs = [null, null]; // what each hand sticks to, { s, n }, and the platform under it
+    this.fuel = { ...TUNE.fuel }; this.floor = false; // what is left for the mods, and whether the body is on something other than its own platforms
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
   toWorld(l, out = V()) { return out.copy(l).applyQuaternion(this.q).add(this.pos); }
@@ -177,7 +179,7 @@ export class Player {
   // a platform under this point, or none. It is soft at first: the body ignores it until it is clear of it, so it can never shove or trap anybody
   slab(i, at) {
     const W = this.world, [x, y, z] = TUNE.slab; W.extra = W.extra.filter(s => s !== this.slabs[i]); this.slabs[i] = null;
-    if (at) W.extra.push(this.slabs[i] = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true }));
+    if (at && this.fuel.platforms > 0 && this.fuel.platforms--) W.extra.push(this.slabs[i] = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true }));
   }
   harden() {
     for (const s of this.slabs) if (s && s.soft) s.soft = [0, 1, 2, 3, 4].some(k => distance(s, V().copy(this.head).setY(this.head.y - TUNE.bodyDrop * k / 4), V()) < TUNE.bodyR + 0.002);
@@ -186,11 +188,20 @@ export class Player {
     const W = this.world, all = W.near; W.near = all.filter(s => !s.soft); f(); W.near = all;
   }
 
-  step(dt) { this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); if (this.fly) { this.loose = [true, true]; this.grip = [null, null]; } this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); }
+  step(dt) {
+    if (!(this.fuel.fly > 0)) this.fly = null;
+    this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); if (this.fly) { this.loose = [true, true]; this.grip = [null, null]; } this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.burn(dt);
+  }
+  // flying and hanging on a wall use up fuel. Standing on real ground, on the feet or the hands, brings all of it back
+  burn(dt) {
+    const F = this.fuel, stuck = this.grip.some(g => g && g.n.y <= 0.7), real = i => { const g = this.touching[i] && !this.loose[i] && this.nearest(this.hands[i]); return g && g.n.y > 0.7 && !this.slabs.includes(g.s); };
+    if (this.fly) F.fly = Math.max(0, F.fly - dt); if (stuck) F['sticky-walls'] = Math.max(0, F['sticky-walls'] - dt);
+    if (!this.fly && !stuck && Object.keys(F).some(k => F[k] < TUNE.fuel[k]) && (this.floor || real(0) || real(1))) Object.assign(F, TUNE.fuel);
+  }
 
   /* What Unity's rigidbody does between updates: gravity, then head ball and body capsule against the world */
   physics(dt) {
-    const was = this.vel.clone(); this.vel.y -= TUNE.gravity * dt; this.grounded = false; this.swim(dt); if (this.fly) this.vel.copy(was).lerp(this.fly, 1 - Math.exp(-5 * dt));
+    const was = this.vel.clone(); this.vel.y -= TUNE.gravity * dt; this.grounded = this.floor = false; this.swim(dt); if (this.fly) this.vel.copy(was).lerp(this.fly, 1 - Math.exp(-5 * dt));
     const n = Math.max(1, Math.ceil(this.vel.length() * dt / 0.05));
     for (let i = 0; i < n; i++) { this.sweep(this.vel.clone().multiplyScalar(dt / n)); this.bump(); this.bump(); }
   }
@@ -215,38 +226,41 @@ export class Player {
       if (!hit) hit = this.world.cast(this.head, 0, d, len + 0.05);
       const go = hit ? Math.min(len, Math.max(0, hit.distance - 0.001)) : len, step = d.clone().multiplyScalar(go / len);
       this.head.add(step); this.pos.add(step); if (!hit) return;
-      if (bounce) this.land(hit.normal);
+      if (bounce) this.land(hit.normal, hit.shape);
       d.sub(step); d.addScaledVector(hit.normal, -Math.min(0, d.dot(hit.normal)));
     }
   }
   bump() {
     const n = V(), all = this.world.open(this.head) ? this.world.near : [GROUND, ...this.world.near];
-    for (const s of all) { const d = distance(s, this.head, n); if (d < TUNE.headR - 1e-4) { this.sweep(n.clone().multiplyScalar(TUNE.headR - d), false); this.land(n); } }
+    for (const s of all) { const d = distance(s, this.head, n); if (d < TUNE.headR - 1e-4) { this.sweep(n.clone().multiplyScalar(TUNE.headR - d), false); this.land(n, s); } }
     // the capsule hangs from the head: whatever blocks the way down lifts it, so it can never be pushed out underneath
     const hit = this.world.cast(this.head, TUNE.bodyR - 0.002, V(0, -1, 0), TUNE.bodyDrop);
-    if (hit) { this.sweep(hit.normal.clone().multiplyScalar((TUNE.bodyDrop - hit.distance) * Math.max(0, hit.normal.y)), false); this.land(hit.normal); }
+    if (hit) { this.sweep(hit.normal.clone().multiplyScalar((TUNE.bodyDrop - hit.distance) * Math.max(0, hit.normal.y)), false); this.land(hit.normal, hit.shape); }
   }
-  land(n) {
-    if (n.y > 0.5) this.grounded = true;
+  land(n, s) {
+    if (n.y > 0.5) { this.grounded = true; if (!this.slabs.includes(s)) this.floor = true; }
     const into = this.vel.dot(n); if (into >= 0) return;
     this.vel.addScaledVector(n, -into); const v = this.vel.length();
     if (v > 0 && !this.fly) this.vel.multiplyScalar(Math.max(0, 1 + TUNE.friction * into / v));
   }
 
+  // the way off a surface too smooth to hold: the leaning cliffs, where an ordinary hand would hang for ever otherwise
+  smooth(p) { const g = this.nearest(p); return g && g.s.slick && !(this.sticky && this.fuel['sticky-walls'] > 0) ? g.n : null; }
   /* Player.Update */
   update(dt) {
-    const T = TUNE, W = this.world, now = [false, false], first = [V(), V()], was = this.touching, move = V();
+    const T = TUNE, W = this.world, now = [false, false], first = [V(), V()], was = this.touching, slip = [null, null], move = V(), sticky = this.sticky && this.fuel['sticky-walls'] > 0;
     this.toWorld(this.headL, this.head);
     for (const i of [0, 1]) {
       if (this.loose[i]) continue; const cur = this.hand(i), g = this.grip[i];
       if (g) { // a stuck hand stays exactly where it is, until it is pulled back or the body leaps off. Floors only hold sideways, or nobody could jump
         first[i].copy(this.hands[i]).sub(cur); const far = cur.sub(this.head).dot(g.n), floor = g.n.y > 0.7, off = floor ? -first[i].dot(g.n) : far - (g.deep = Math.min(g.deep, far)); cur.add(this.head);
-        if (this.sticky && off < T.letGo && (floor || this.avg.dot(g.n) < T.leap) && (g.s === GROUND || W.near.includes(g.s))) { if (floor) first[i].addScaledVector(g.n, Math.max(0, off)); this.vel.set(0, 0, 0); now[i] = true; continue; }
+        if (sticky && off < T.letGo && (floor || this.avg.dot(g.n) < T.leap) && (g.s === GROUND || W.near.includes(g.s))) { if (floor) first[i].addScaledVector(g.n, Math.max(0, off)); this.vel.set(0, 0, 0); now[i] = true; continue; }
         first[i].set(0, 0, 0); this.grip[i] = null;
       }
       const d = cur.clone().sub(this.hands[i]); d.y -= 2 * 9.8 * dt * dt;
-      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, true);
-      if (end) { // the touched spot is this hand's zero point for as long as it keeps touching
+      const end = this.slideCast(this.hands[i], T.handR, d, T.precision, 0.001); slip[i] = end && this.smooth(end);
+      if (slip[i]) { first[i].copy(slip[i]).multiplyScalar(Math.max(0, end.sub(cur).dot(slip[i]))); this.vel.addScaledVector(slip[i], -Math.min(0, this.vel.dot(slip[i]))); now[i] = true; } // it only pushes
+      else if (end) { // the touched spot is this hand's zero point for as long as it keeps touching
         first[i].copy(was[i] ? this.hands[i] : end).sub(cur);
         this.vel.set(0, 0, 0); now[i] = true;
       }
@@ -256,7 +270,7 @@ export class Player {
 
     // is the head allowed to go there?
     this.body(() => {
-    const path = this.head.clone().add(move).sub(this.lastHead), end = this.slideCast(this.lastHead, T.headR, path, T.precision, false);
+    const path = this.head.clone().add(move).sub(this.lastHead), end = this.slideCast(this.lastHead, T.headR, path, T.precision, T.slide);
     if (end) {
       move.subVectors(end, this.head); // the original subtracts lastHead, which lets a fast head overshoot into thin branches
       path.copy(this.head).sub(this.lastHead).add(move);
@@ -268,15 +282,16 @@ export class Player {
     for (const i of [0, 1]) {
       if (this.grip[i]) continue;
       const cur = this.hand(i), both = (now[0] || was[0]) && (now[1] || was[1]);
-      const end = this.slideCast(this.hands[i], T.handR, cur.clone().sub(this.hands[i]), T.precision, !both);
+      const end = this.slideCast(this.hands[i], T.handR, cur.clone().sub(this.hands[i]), T.precision, slip[i] ? 1 : both ? T.slide : 0.001);
       if (end) { this.hands[i].copy(end); now[i] = true; } else { this.hands[i].copy(cur); this.loose[i] = !!this.fly; }
-      if (this.sticky && !this.loose[i]) { const g = this.nearest(this.hands[i]); if (g && (now[i] || g.n.y <= 0.7)) { this.grip[i] = g; now[i] = true; } } // grazing a wall is enough
+      if (sticky && !this.loose[i]) { const g = this.nearest(this.hands[i]); if (g && (now[i] || g.n.y <= 0.7)) { this.grip[i] = g; now[i] = true; } } // grazing a wall is enough
     }
 
     // StoreVelocities: running average over the last frames
     this.at = (this.at + 1) % T.history; const old = this.past[this.at], v = V().subVectors(this.pos, this.lastPos).divideScalar(dt);
     this.avg.addScaledVector(v, 1 / T.history).addScaledVector(old, -1 / T.history); old.copy(v); this.lastPos.copy(this.pos);
-    if ([0, 1].some(i => now[i] && !this.loose[i]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
+    for (const n of slip) if (n && this.avg.dot(n) > T.velocityLimit) this.vel.addScaledVector(n, Math.max(0, Math.min(T.maxJump, this.avg.dot(n) * T.jumpMul) - this.vel.dot(n)));
+    if ([0, 1].some(i => now[i] && !this.loose[i] && !slip[i]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
 
     for (const i of [0, 1]) { // let go of a hand that was left too far behind, if nothing is in its way
       const cur = this.hand(i), d = cur.clone().sub(this.head);
@@ -290,10 +305,10 @@ export class Player {
     return to;
   }
   // IterativeCollisionSphereCast: where the sphere ends up, or null if nothing is in the way
-  slideCast(start, r, d, p, single) {
+  slideCast(start, r, d, p, slip) { // slip: how much of the rest of the way it goes along the surface
     const hit = this.sphereCast(start, r * p, d, p);
     if (hit) {
-      const target = start.clone().add(d), slip = single ? 0.001 : TUNE.slide;
+      const target = start.clone().add(d);
       const along = target.clone().sub(hit.end).projectOnPlane(hit.normal).multiplyScalar(slip), side = this.sphereCast(hit.end, r, along, p * p);
       if (side) return side.end;
       along.add(hit.end); const back = this.sphereCast(along, r, target.sub(along), p * p * p);
