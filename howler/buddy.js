@@ -7,6 +7,7 @@ import { shapes, PIT } from './forest.js';
 import { Land, where } from './shop.js?v=2';
 import { slapped } from './hats.js?v=2';
 import { Ears } from './ears.js?v=1';
+import { Voice } from './voice.js?v=1';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), M = V(), near = (dt, k) => 1 - Math.exp(-k * dt);
 const POST = V(1.6, 0, 3.4), ORB = ball(V(1.6, 0.68, 3.4), 0.1); shapes.push(Object.assign(capsule(POST, V(1.6, 0.52, 3.4), 0.05), { look: 'post' }));
@@ -62,8 +63,8 @@ export class Line {
 /* ---------- the howler ---------- */
 const REPLIES = ['Hi Claude!', 'Follow me!', 'Yes', 'No'], ROW = 0.13, WIDE = 0.48, LASTS = { wave: 2, jump: 0.9, dance: 4, spin: 1.1 }, ROWS = [['#c9622c', 0], ['#2d6fb5', 1], ['#2c8a3d', 2], ['#b5342b', 3]], TALK = { idle: ['#7a4fc4', 4], asking: ['#a8791c', 6], recording: ['#e0231a', 5], thinking: ['#a8791c', 6] }; // colour, and which line of signs/quick-replies.png
 export class Buddy {
-  constructor({ Howler, scene, forest, sprite, label, store, feel, mic }) {
-    Object.assign(this, { Howler, scene, sprite, label, store, feel, on: false, held: [-1, -1], last: [], orders: new Orders(), hands: [0, 1].map(() => ({ p: V(), q: new T.Quaternion(), curl: [0.4, 0.5, 0.5] })) });
+  constructor({ Howler, scene, forest, sprite, label, store, feel, mic, speaker, openness }) {
+    Object.assign(this, { Howler, scene, sprite, label, store, feel, openness, voice: new Voice(speaker), on: false, held: [-1, -1], last: [], orders: new Orders(), hands: [0, 1].map(() => ({ p: V(), q: new T.Quaternion(), curl: [0.4, 0.5, 0.5] })) });
     this.ears = new Ears({ mic, trouble: why => this.talk(why, false), heard: text => { this.talk('You: ' + text, false); this.tell(text, 'voice'); },
       changed: state => { if (!this.on) return; this.draw(); if (state === 'recording') this.talk('I am listening. Press again when you are done.', false); else if (state === 'thinking') this.talk(this.ears.part && this.ears.part < 1 ? `Getting my ears, ${Math.round(this.ears.part * 100)}%. Only the first time.` : 'Thinking about what you said...', false); } });
     const post = new T.Mesh(new T.CylinderGeometry(0.05, 0.065, 0.58, 8), new T.MeshLambertMaterial({ color: '#7a5a3d', flatShading: true })); post.position.copy(POST).setY(0.29);
@@ -85,16 +86,16 @@ export class Buddy {
     const saved = this.store('howler-claude-code'); this.code = /^[A-HJ-NP-Z2-9]{6}$/.test(saved) ? saved : newCode(); this.store('howler-claude-code', this.code);
     this.orders = new Orders(); this.now = null; this.follow = false; this.beside(at); this.label(this.tag, 'CLAUDE  ' + this.code, 0.09);
     this.line = new Line(this.code, text => { for (const verb of this.orders.add(text, performance.now() / 1000)) if (verb === 'status') this.status(); else { this.now = null; this.follow = false; this.hush(); } });
-    this.draw(); this.line.start(); this.line.send({ ev: 'hello' }); this.talk(`Hi! Tell the chat my code: ${this.code}`);
+    this.draw(); this.line.start(); this.line.send({ ev: 'hello' }); this.talk(`Hi! Tell the chat my code: ${this.code}`, `Hi! Tell the chat my code: ${[...this.code].join(', ')}.`);
   }
-  get state() { return this.on ? `Claude code ${this.code}${this.line.ok ? '' : ', connecting'}` : ''; }
+  get state() { return this.on ? `Claude code ${this.code}${this.line.ok ? '' : ', connecting'}${this.voice.loading < 0 ? '' : `, getting my voice ${this.voice.loading}%`}` : ''; }
   status() {
     const at = p => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1) });
     this.line.send({ ev: 'status', area: where(this.you).shop ? 'shop' : this.you.y < -0.5 ? 'cave' : 'forest', player: at(this.you), claude: { ...at(this.P.head), doing: this.now ? this.now.verb : this.follow ? 'follow' : 'idle', queue: this.orders.queue.length } });
   }
   tell(text, how) { this.line.send({ ev: 'heard', text, how }, () => this.on && this.talk('Sorry, that did not reach the chat.', false)); }
-  hush() { this.bubble.visible = false; this.talking = this.reading = 0; if (window.speechSynthesis) speechSynthesis.cancel(); }
-  talk(text, aloud = true) { // shown long enough to read at 138 words a minute
+  hush() { this.bubble.visible = false; this.reading = 0; this.voice.hush(); }
+  talk(text, aloud = text) { // shown long enough to read at 138 words a minute. aloud: what is said, or false
     const time = Math.max(2.5, 1.2 + Math.max(text.split(' ').length, text.length / 6) / 2.3), c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 32px system-ui,sans-serif', lines = ['']; g.font = font;
     for (let word of text.split(' ')) for (let i = 0; word; i++) {
       let n = word.length; while (n > 1 && g.measureText(word.slice(0, n)).width > 540) n--; const bit = word.slice(0, n), line = lines.at(-1); word = word.slice(n);
@@ -103,7 +104,7 @@ export class Buddy {
     c.width = Math.ceil(Math.max(...lines.map(l => g.measureText(l).width))) + 40; c.height = lines.length * 40 + 28; g.fillStyle = '#f7f1e3'; g.fillRect(0, 0, c.width, c.height); g.font = font; g.fillStyle = '#1a2521'; g.textBaseline = 'middle'; lines.forEach((l, i) => g.fillText(l, 20, 34 + i * 40));
     const m = this.bubble.material; if (m.map) m.map.dispose(); m.map = new T.CanvasTexture(c); m.map.colorSpace = T.SRGBColorSpace; m.needsUpdate = true;
     this.size = [c.width / 600, c.height / 600]; this.bubble.visible = true; this.reading = time;
-    if (aloud) { this.talking = time; if (window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } }
+    this.voice.hush(); if (aloud) this.voice.say(aloud, Math.max(0.1, 1 / (1 + this.you.distanceToSquared(this.P.head) * 0.02)));
     return time;
   }
   beside(at) { // a free spot next to the player, or else the player's own
@@ -129,7 +130,8 @@ export class Buddy {
     this.you = you; if (slaps) { const all = this.targets(); slaps.forEach((p, i) => this.press(slapped(this.held, i, all.map(s => distance(s, p, M))))); }
     if (!this.on) return; const P = this.P;
     // the next order
-    if (!this.now && (this.now = this.orders.queue.shift() || null)) { const { verb, text } = this.now; if (verb === 'say') this.now.left = this.talk(text); else if (verb === 'follow' || verb === 'stay') { this.follow = verb === 'follow'; this.now = null; } }
+    const hears = ['asking', 'recording'].includes(this.ears.state), wait = hears && this.orders.queue.length && this.orders.queue[0].verb === 'say'; // never talks into a recording
+    if (!this.now && !wait && (this.now = this.orders.queue.shift() || null)) { const { verb, text } = this.now; if (verb === 'say') this.now.left = this.talk(text); else if (verb === 'follow' || verb === 'stay') { this.follow = verb === 'follow'; this.now = null; } }
     const now = this.now, doing = now ? now.verb : '';
     if (now && now.left === undefined) { now.left = LASTS[doing] || 12; if (doing === 'jump') P.vel.y = 4.5; }
     // walking
@@ -140,7 +142,7 @@ export class Buddy {
     } else if (doing === 'come') now.left = 0;
     this.walks = go; if (!Number.isFinite(P.head.length()) || P.head.y < PIT.floor - 1) this.beside(you);
     const pace = go ? Math.min(5, 2.2 + far * 0.3) : 0, k = near(dt, P.grounded ? 12 : 2); P.vel.x += (to.x * pace - P.vel.x) * k; P.vel.z += (to.z * pace - P.vel.z) * k; P.step(dt);
-    if (now && (now.left -= dt) <= 0) this.now = null;
+    const talks = this.voice.busy; if (talks && this.reading > 0) this.reading = Math.max(this.reading, 0.5); if (now && (now.left -= dt) <= 0 && !(doing === 'say' && talks)) this.now = null; // finishes what it is saying
     // looks: turned to where it goes, or to the player
     const turn = Math.atan2(-to.x, -to.z) - P.yaw; if (far > 0.3) P.setYaw(P.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * near(dt, 8)); this.beat = (this.beat || 0) + Math.hypot(P.vel.x, P.vel.z) * dt * 5;
     const dance = doing === 'dance', yaw = new T.Quaternion().setFromAxisAngle(UP, P.yaw + (doing === 'spin' ? Math.PI * 2 * Math.min(1, Math.max(0, now ? now.left / LASTS.spin : 0)) : 0)), up = go ? 0 : Math.max(-0.7, Math.min(0.7, Math.atan2(you.y - P.head.y, far)));
@@ -150,7 +152,7 @@ export class Buddy {
       if (high) M.set(s * 0.36 + Math.sin(t * 11) * 0.09, dance ? 0.12 + Math.sin(t * 7 + i * Math.PI) * 0.2 : 0.3, -0.16); else if (!P.grounded) M.set(s * 0.36, -0.15, -0.2); else M.set(s * 0.25, -0.43 + (go ? Math.max(0, Math.cos(step)) * 0.12 : 0), -0.14 - (go ? Math.sin(step) * 0.26 : 0));
       h.p.lerp(M.applyQuaternion(yaw).add(eye), h.p.distanceTo(eye) > 2 ? 1 : near(dt, 25)); h.q.copy(yaw).multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), high ? 1.3 : -0.9));
     });
-    this.talking -= dt; this.body.pose(eye, yaw.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(up, 0, dance ? Math.sin(t * 7) * 0.25 : 0))), this.hands, this.talking > 0.6 ? 0.25 + 0.25 * Math.sin(t * 17) : 0, dt);
+    const mouth = this.voice.waiting === 'started' ? 0.25 + 0.25 * Math.sin(t * 17) : this.openness(this.voice.loud()); this.body.pose(eye, yaw.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(up, 0, dance ? Math.sin(t * 7) * 0.25 : 0))), this.hands, mouth, dt);
     this.tag.position.copy(eye).y += 0.34; if ((this.reading -= dt) <= 0) this.bubble.visible = false; const big = Math.max(1, Math.min(3, far / 2.2)), [w, h] = this.size; this.bubble.scale.set(w * big, h * big, 1); this.bubble.position.copy(eye).y += 0.42 + h * big / 2; // still readable from further away
     // the answers stand still next to it until somebody walks away
     const b = this.board; if (go || far > 3.5) b.visible = false; else if (far > 0.5 && (!b.visible || b.anchor.distanceTo(P.head) > 0.6)) {

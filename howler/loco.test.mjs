@@ -5,7 +5,8 @@ import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
 import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=2'; // also cuts the doorway into the cliff
-import { parse, Orders, Line } from './buddy.js?v=2';
+import { parse, Orders, Line } from './buddy.js?v=3';
+import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
 import { HATS, LINES, Wallet, isHat } from './hats.js?v=2';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
@@ -218,6 +219,8 @@ post(0, 'a', 'wave'); post(0, 'a', 'wave'); post(1, 'b', 'wave', 103); assert.eq
 for (const junk of ['', 'null', '[]', '{', '{"event":"message"}', '{"event":"message","id":"z","message":{}}']) line.read(junk, 0); assert.equal(came.length, 4); line.open = false; post(0, 'f', 'wave'); assert.equal(came.length, 4, 'deaf when off');
 // what Whisper makes of noise never reaches the chat
 for (const [said, left] of [[' Hi cloud, can you follow me?', 'Hi Claude, can you follow me?'], ['[BLANK_AUDIO]', ''], [' you', ''], ['(wind) ...', ''], ['come here come here come here come here', 'come here'], ['The clouds are nice.', 'The clouds are nice.'], ['No, no.', 'No, no.']]) assert.equal(tidy(said), left);
+// spoken sentence by sentence, without bits that have no sound
+assert.deepEqual(sentences('Hi! ... How are you? Fine'), ['Hi!', 'How are you?', 'Fine']); assert.deepEqual(sentences('?!'), []);
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {

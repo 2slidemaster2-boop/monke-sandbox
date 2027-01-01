@@ -47,7 +47,7 @@ import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './fore
 import { Land, where, buttons, HOLE } from './shop.js?v=2'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
 import { drawShop } from './shop-look.js?v=3';
 import { Wallet, isHat } from './hats.js?v=2';
-import { Buddy } from './buddy.js?v=2';
+import { Buddy } from './buddy.js?v=3';
 import { Howler, openness } from './howler.js?v=6'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -189,7 +189,9 @@ function thud(loud) { // a soft pat when a hand lands
   if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
   s.buffer = hiss; f.type = 'lowpass'; f.frequency.value = 500; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(mix); s.start(t, Math.random() * 0.3, 0.1);
 }
-const buddy = new Buddy({ Howler, scene: sc, forest, sprite, label, store, feel: () => { thud(0.4); hands.forEach(h => buzz(h, 0.6, 50)); },
+const buddy = new Buddy({ Howler, scene: sc, forest, sprite, label, store, openness,
+  speaker: () => { audio(); if (!VO.buddy) { const g = ac.createGain(), pan = ac.createStereoPanner(); g.connect(pan); pan.connect(mix); VO.buddy = { g, pan }; } return { ctx: ac, out: VO.buddy.g }; }, // only heard here, never sent to friends
+  feel: () => { thud(0.4); hands.forEach(h => buzz(h, 0.6, 50)); },
   mic: async () => { // talking to Claude: a copy of the voice chat's microphone if that is on, so stopping or muting one leaves the other alone
     if (!VO.stream || !VO.stream.active) return navigator.mediaDevices.getUserMedia(MIC); const s = VO.stream.clone(); s.getTracks().forEach(t => { t.enabled = true; }); return s; } });
 function flat(dt) {
@@ -308,9 +310,14 @@ function attach(id, st) { // the muted element keeps Chromium pulling the remote
   audio(); drop(id); const el = new Audio(); el.muted = true; el.srcObject = st; el.play().catch(() => {});
   const src = ac.createMediaStreamSource(st), g = ac.createGain(), pan = ac.createStereoPanner(); g.gain.value = 0; src.connect(g); g.connect(pan); pan.connect(mix); VO.inn.set(id, { el, src, g, pan });
 }
+function hear(q, p) { // quieter with distance, and from the side it is on
+  const d = M.copy(p).sub(HD), l = d.length();
+  q.pan.pan.value = clamp(d.dot(V(1, 0, 0).applyQuaternion(HQ)) / Math.max(l, 1) * 0.8, -1, 1); q.g.gain.setTargetAtTime(1.6 * Math.max(0.1, 1 / (1 + l * l * 0.02)), ac.currentTime, 0.05);
+}
 function voice(dt) {
   let loud = 0; if (VO.an && !VO.mute) { VO.an.getFloatTimeDomainData(VO.buf); for (const v of VO.buf) loud += v * v; loud = Math.sqrt(loud / VO.buf.length); }
   const open = openness(loud); VO.mouth = T.MathUtils.damp(VO.mouth, open, open > VO.mouth ? 30 : 14, dt);
+  if (VO.buddy && buddy.on) hear(VO.buddy, buddy.P.head);
   if (!room || !ac) return; const pr = room.getPeer();
   if (pr !== VO.peer) {
     VO.peer = pr; for (const c of VO.calls.values()) c.close(); VO.calls.clear(); for (const k of [...VO.inn.keys()]) drop(k);
@@ -322,10 +329,7 @@ function voice(dt) {
     for (const [id, c] of VO.calls) if (!here.has(id)) { VO.calls.delete(id); c.close(); }
     for (const id of [...VO.inn.keys()]) if (!here.has(id)) drop(id);
   }
-  for (const A of peers.values()) { // quieter with distance, and from the side they are on
-    const q = VO.inn.get(A.call); if (!q) continue; const d = M.copy(A.at.head.p).sub(HD), l = d.length();
-    q.pan.pan.value = clamp(d.dot(V(1, 0, 0).applyQuaternion(HQ)) / Math.max(l, 1) * 0.8, -1, 1); q.g.gain.setTargetAtTime(1.6 * Math.max(0.1, 1 / (1 + l * l * 0.02)), ac.currentTime, 0.05);
-  }
+  for (const A of peers.values()) { const q = VO.inn.get(A.call); if (q) hear(q, A.at.head.p); }
 }
 
 /* ---------- menu and keys ---------- */
