@@ -283,6 +283,7 @@ export class Howler {
     if (i === this.worn) return; this.worn = i; if (this.hat) this.hat.removeFromParent();
     this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, INK) : null; if (this.hat) this.b[at.head].add(this.hat);
   }
+  arm(i) { return [at.arms[i].fore, at.arms[i].hand].map(n => this.b[n].position); } // elbow and wrist
   firstPerson(on) { this.face.visible = !on; this.b[at.head].scale.setScalar(on ? 1e-4 : 1.18 * SIZE); }
   // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle] }] left then right, mouth 0..1
   pose(eye, look, hands, mouth, dt) {

@@ -3,7 +3,8 @@ import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
 import { pieces, PLACE, TURN } from './shop.js?v=3';
 import { HATS, GOODS, LINES, price, INK, ink, merge } from './hats.js?v=3';
-import { headShape } from './howler.js?v=7';
+import { PLANKS, TALL, THICK } from './menu.js?v=1';
+import { headShape } from './howler.js?v=8';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
@@ -64,11 +65,18 @@ export async function drawShop(wallet) {
     if (g === rooms) put(INK, ink(at(CUBE, [5.3, 2.3, 0.06], [0, 1.45, 2.98]), '#2a2f31')); // the frame of the screen
     for (const [mat, list] of lots) g.add(new T.Mesh(merge(list), mat));
   }
-  // the one that can be bought: a wooden board with its name and five empty places for mods
-  const wood = new T.Group(), BOARD = [0.48, 0.56, 0.04], front = (w, h, y, name) => plain(new T.PlaneGeometry(w, h).translate(0, y, 0.022), name);
-  const face = merge([front(0.44, 0.08, 0.215, 'menu-title'), write('menu-title', 0.031, 0, 0.215, 0.024), ...[0, 1, 2, 3, 4].flatMap(i => [front(0.4, 0.066, 0.118 - i * 0.084, 'empty'), write('empty', 0.03, 0, 0.118 - i * 0.084, 0.024)])]);
-  wood.add(new T.Mesh(box(...BOARD, 'wood').geometry.scale(...BOARD), LOOKS.wood), new T.Mesh(merge([face, face.clone().rotateY(Math.PI)]), text)); // the same on both sides
-  const held = wood.clone(); held.scale.setScalar(0.6); held.visible = false;
+  // the one that can be bought: a wooden board of six planks, with its name and five empty places for mods
+  const wood = new T.Group(), plank = box(0.48, TALL, THICK, 'wood').geometry.scale(0.48, TALL - 0.003, THICK);
+  const designs = Array.from({ length: PLANKS }, (_, i) => { const name = i ? 'empty' : 'menu-title'; return merge([plain(new T.BoxGeometry(i ? 0.4 : 0.44, i ? 0.066 : 0.078, 0.012), name), write(name, 0.031, 0, 0, 0.008)]); });
+  const down = (geo, i, z = 0) => geo.clone().translate(0, ((PLANKS - 1) / 2 - i) * TALL, z), face = merge(designs.map((geo, i) => down(geo, i, THICK / 2)));
+  wood.add(new T.Mesh(merge(designs.map((_, i) => down(plank, i))), LOOKS.wood), new T.Mesh(merge([face, face.clone().rotateY(Math.PI)]), text)); // on show: the same on both sides
+  // and the player's own, where every plank hangs from the one above it, on the front and on the back in turn. See menu.js
+  const mine = { board: new T.Group(), hinges: [], designs: [], straps: new T.Mesh(merge([-0.035, 0.035].map(y => ink(new T.CylinderGeometry(0.076, 0.076, 0.016, 12, 1, true).translate(0, y, 0), '#3a2616'))), INK) };
+  designs.reduce((above, geo, i) => {
+    const one = i ? new T.Group() : mine.board, design = new T.Mesh(geo, text); design.position.z = THICK / 2; one.add(new T.Mesh(plank, LOOKS.wood), design); mine.designs.push(design);
+    if (i) { const z = (i % 2 ? 1 : -1) * THICK / 2, hinge = new T.Group(); hinge.position.set(0, -TALL / 2, z); one.position.set(0, -TALL / 2, -z); hinge.add(one); above.add(hinge); mine.hinges.push(hinge); }
+    return one;
+  }, null);
   // mod menus on show above the stumps: a board with a coloured edge and rows of buttons, the same on both sides
   const menus = pieces.filter(o => o.kind === 'stump').map((o, i) => {
     if (!i) { wood.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(wood); return wood; }
@@ -88,6 +96,6 @@ export async function drawShop(wallet) {
       return [plain(new T.BoxGeometry(...o.size), says[i]), ...face.map(g => g.translate(0, 0, o.size.z / 2 + 0.003))].map(g => g.applyMatrix4(m.compose(o.p, o.q, ONE)));
     })]);
   }
-  return { porch, rooms, menu: held, update(t) { sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }); } };
+  return { porch, rooms, menu: mine, update(t) { sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }); } };
 }
 const ONE = new T.Vector3(1, 1, 1), SWAY = new T.Quaternion(), FRONT = new T.Vector3(0, 0, 1);

@@ -6,6 +6,7 @@ import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
 import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=3'; // also cuts the doorway into the cliff
 import { parse, Orders, Line } from './buddy.js?v=4';
+import { advance, MARKS, PLANKS } from './menu.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
 import { HATS, GOODS, MENU, LINES, Wallet, isHat } from './hats.js?v=3';
@@ -204,6 +205,11 @@ assert.ok(isHat(0) && ![-1, HATS.length, 0.5, '0', null, NaN, 'constructor'].som
 // the mod menu: same question, bought once, kept, never worn as a hat
 w = new Wallet(null, s => { kept = s; }); w.press(MENU, 1); assert.equal(w.says(MENU, 1), 'are-you-sure'); w.press(MENU, 2.1); w.press(MENU, 3); w.press(MENU, 5); w = new Wallet(kept);
 assert.ok(w.coins === rich - 500 && w.owned.has(MENU) && w.says(MENU, 9) === 'owned' && w.worn === -1); assert.deepEqual(w.log, [[MENU, -500], ['start', rich]]); assert.equal(new Wallet(kept.replace('"worn":-1', `"worn":"${MENU}"`)).worn, -1);
+// its animation: on time at any frame rate, one clack per plank (and one on the arm), and turning round halfway goes back over the same ones
+const play = (p, open, secs, step) => { const met = []; for (let t = 0; t < secs - 1e-9; t += step) { const [to, hits] = advance(p, open, step); p = to; met.push(...hits); } return [p, met]; }, all = MARKS.map((_, i) => i);
+assert.equal(MARKS.length, PLANKS + 1);
+for (const fps of [20, 72, 120]) { assert.deepEqual(play(0, true, 0.85, 1 / fps), [1, all.slice(1)]); assert.deepEqual(play(1, false, 0.55, 1 / fps), [0, [...all].reverse()]); assert.deepEqual(play(0, false, 1, 1 / fps), [0, []]); }
+{ const [mid, up] = play(0, true, 0.45, 1 / 72), [home, down] = play(mid, false, 0.5, 1 / 72); assert.ok(mid > 0.5 && mid < 0.6 && home === 0); assert.deepEqual(down, [...up].reverse().concat(0)); }
 // with a real hand: resting on a button never buys, a second slap does. Every button can be reached from the floor
 buttons.forEach((b, i) => {
   const what = GOODS[i], at = local(b.p), side = what === MENU ? 0 : -Math.sign(at.x); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(at.x + side * 0.75, 0.5, at.z + (side ? 0 : 0.75))); const to = b.p.clone().sub(p.head); p.spawn(p.head.clone(), Math.atan2(-to.x, -to.z)); w = new Wallet(null); let t = 0;

@@ -45,10 +45,11 @@ import * as T from '../cubes/three.module.min.js';
 import { Player, distance } from './loco.js';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js';
 import { Land, where, buttons, HOLE } from './shop.js?v=3'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=4';
+import { drawShop } from './shop-look.js?v=5';
 import { Wallet, isHat, MENU } from './hats.js?v=3';
+import { ModMenu, PLANKS } from './menu.js?v=1';
 import { Buddy } from './buddy.js?v=4';
-import { Howler, openness } from './howler.js?v=7'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
+import { Howler, openness } from './howler.js?v=8'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -159,7 +160,7 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
 const sky = new T.Mesh(new T.SphereGeometry(150, 12, 8), new T.MeshBasicMaterial({ fog: false, side: T.BackSide, depthWrite: false, map: texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#5f9ec4'); k.addColorStop(0.46, SKY); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }) }));
 sky.renderOrder = -1; forest.add(sky);
 
-const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms, shop.menu);
+const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms, shop.menu.board, shop.menu.straps);
 
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
 const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found', 'Claude buddy']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
@@ -181,7 +182,7 @@ function say(t) { sayT = 1.5 + t.split(' ').length / 2.3; sign($('say'), t); $('
 const P = new Player(new Land(PIT)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false, menu: false };
 const spot = () => ({ p: V(), q: Q(), curl: [0, 0, 0], want: [0, 0, 0] });
 const hands = [0, 1].map(() => ({ ...spot(), rq: Q(), src: null, hit: false }));
-const me = new Howler(sc), keys = {}, modMenu = () => { shop.menu.visible = !shop.menu.visible && wallet.owned.has(MENU); }; let pitch = 0, playing = false, started = false, third = false;
+const me = new Howler(sc), keys = {}, modMenu = () => { if (wallet.owned.has(MENU)) planks.open = !planks.open; }; let pitch = 0, playing = false, started = false, third = false;
 P.headL.set(0, 1, 0); P.spawn(SPAWN, 0);
 
 function buzz(h, a, ms) { const g = h.src && h.src.gamepad, p = g && g.hapticActuators && g.hapticActuators[0]; if (p && p.pulse) p.pulse(a, ms); }
@@ -189,6 +190,12 @@ function thud(loud) { // a soft pat when a hand lands
   if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
   s.buffer = hiss; f.type = 'lowpass'; f.frequency.value = 500; g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(mix); s.start(t, Math.random() * 0.3, 0.1);
 }
+function clack(i) { // wood on wood, higher with every plank. 0 is the arm, the last one opens the menu
+  buzz(hands[0], i === 0 || i === PLANKS ? 1 : 0.5, i === 0 || i === PLANKS ? 45 : 18); if (!ac) return; const t = ac.currentTime, f = i ? 480 + i * 70 : 300;
+  const tone = (type, from, loud, long) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(from * 0.6, t + long); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.001, t + long); o.connect(g); g.connect(mix); o.start(t); o.stop(t + long); };
+  tone('triangle', f, 0.35, 0.05); tone('sine', f * 2.7, 0.12, 0.025); thud(0.3); if (i === 0 || i === PLANKS) tone('sine', 130, 0.5, 0.16);
+}
+const planks = new ModMenu(shop.menu, clack);
 const buddy = new Buddy({ Howler, scene: sc, forest, sprite, label, store, openness,
   speaker: () => { audio(); if (!VO.buddy) { const g = ac.createGain(), pan = ac.createStereoPanner(); g.connect(pan); pan.connect(mix); VO.buddy = { g, pan }; } return { ctx: ac, out: VO.buddy.g }; }, // only heard here, never sent to friends
   feel: () => { thud(0.4); hands.forEach(h => buzz(h, 0.6, 50)); },
@@ -207,7 +214,7 @@ function flat(dt) {
     if (keys.Space && P.grounded) P.vel.y = 5;
   }
   hands.forEach((h, i) => {
-    const s = i ? 1 : -1, reach = playing && keys['mouse' + i], shows = !i && !reach && shop.menu.visible, to = reach ? V(s * 0.16, -0.1, -0.85).applyQuaternion(tilt) : shows ? V(-0.3, -0.2, -0.42).applyQuaternion(tilt) : V(s * 0.24, -0.3, -0.08);
+    const s = i ? 1 : -1, reach = playing && keys['mouse' + i], shows = !i && !reach && planks.open, to = reach ? V(s * 0.16, -0.1, -0.85).applyQuaternion(tilt) : shows ? V(-0.3, -0.2, -0.42).applyQuaternion(tilt) : V(s * 0.24, -0.3, -0.08);
     P.handL[i].lerp(to.add(P.headL), near(dt, 14)); h.rq.setFromAxisAngle(V(1, 0, 0), reach || shows ? pitch : -0.9); h.want = reach ? [0.2, 0.1, 0.1] : [0.3, 0.4, 0.4]; h.src = null;
   });
   P.step(dt); HQ.copy(P.q).multiply(tilt);
@@ -228,7 +235,6 @@ function vr(dt, fr) {
   if (mute && !VR.btn) micToggle(); VR.btn = mute; if (x && !VR.menu) modMenu(); VR.menu = x;
   P.step(dt); HQ.copy(eye.transform.orientation).premultiply(P.q); // copy first: three's multiply reads _x, which a WebXR orientation lacks, and turns to NaN
 }
-const LEAN = Q().setFromAxisAngle(V(1, 0, 0), -0.3);
 function move(dt, fr) {
   if (VR.on) { if (fr) vr(dt, fr); } else flat(dt);
   // off the map or somehow lost: back to the clearing
@@ -237,14 +243,13 @@ function move(dt, fr) {
     h.p.copy(P.hands[i]); h.q.copy(P.q).multiply(h.rq); h.curl.forEach((c, n) => { h.curl[n] = T.MathUtils.damp(c, h.want[n], 16, dt); });
     if (P.touching[i] && !h.hit && started) { const v = P.avg.length(); thud(Math.min(0.5, 0.08 + v * 0.07)); buzz(h, Math.min(1, 0.2 + v * 0.1), 30); } h.hit = P.touching[i];
   });
-  shop.menu.quaternion.copy(hands[0].q).multiply(LEAN); shop.menu.position.set(0.165, 0.12, 0).applyQuaternion(shop.menu.quaternion).add(hands[0].p); // its left edge is in the left palm, so the hand covers nothing
   rig.position.copy(P.pos); rig.quaternion.copy(P.q);
   if (!VR.on) {
     view.position.copy(P.headL); view.rotation.set(pitch, 0, 0);
     if (!started) { view.position.add(V(0.9, 0.1, -1.6)); view.rotation.set(-0.05, 2.75, 0); } // the menu looks at your howler
     else if (third) view.position.add(V(0.5, 0.35, 1.9).applyAxisAngle(V(1, 0, 0), pitch));
   }
-  me.firstPerson(VR.on || started && !third); me.pose(HD, HQ, hands, VO.mouth, dt);
+  me.firstPerson(VR.on || started && !third); me.pose(HD, HQ, hands, VO.mouth, dt); planks.update(dt, wallet.owned.has(MENU), ...me.arm(0), hands[0]);
 }
 
 /* ---------- friends: everything that arrives is checked before use ---------- */
@@ -376,5 +381,5 @@ function frame(dt, fr) {
 }
 ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
-window.howlerGame = { buddy, wallet, shop, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+window.howlerGame = { buddy, wallet, planks, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>
