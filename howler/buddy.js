@@ -4,8 +4,8 @@
 import * as T from '../cubes/three.module.min.js';
 import { Player, ball, box, capsule, distance } from './loco.js';
 import { shapes, PIT } from './forest.js';
-import { Land, where } from './shop.js?v=2';
-import { slapped } from './hats.js?v=2';
+import { Land, where } from './shop.js?v=3';
+import { slapped } from './hats.js?v=3';
 import { Ears } from './ears.js?v=1';
 import { Voice } from './voice.js?v=1';
 

@@ -36,7 +36,7 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, X mutes.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
@@ -44,11 +44,11 @@ a{color:#e8b13f}
 import * as T from '../cubes/three.module.min.js';
 import { Player, distance } from './loco.js';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js';
-import { Land, where, buttons, HOLE } from './shop.js?v=2'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=3';
-import { Wallet, isHat } from './hats.js?v=2';
-import { Buddy } from './buddy.js?v=3';
-import { Howler, openness } from './howler.js?v=6'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
+import { Land, where, buttons, HOLE } from './shop.js?v=3'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=4';
+import { Wallet, isHat, MENU } from './hats.js?v=3';
+import { Buddy } from './buddy.js?v=4';
+import { Howler, openness } from './howler.js?v=7'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -159,7 +159,7 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
 const sky = new T.Mesh(new T.SphereGeometry(150, 12, 8), new T.MeshBasicMaterial({ fog: false, side: T.BackSide, depthWrite: false, map: texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#5f9ec4'); k.addColorStop(0.46, SKY); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }) }));
 sky.renderOrder = -1; forest.add(sky);
 
-const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms);
+const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms, shop.menu);
 
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
 const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found', 'Claude buddy']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
@@ -178,10 +178,10 @@ const note = sprite(true), micTag = sprite(true); let sayT = 0; note.visible = m
 function say(t) { sayT = 1.5 + t.split(' ').length / 2.3; sign($('say'), t); $('say').hidden = VR.on; label(note, t, 0.07); }
 
 /* ---------- me ---------- */
-const P = new Player(new Land(PIT)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false };
+const P = new Player(new Land(PIT)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false, menu: false };
 const spot = () => ({ p: V(), q: Q(), curl: [0, 0, 0], want: [0, 0, 0] });
 const hands = [0, 1].map(() => ({ ...spot(), rq: Q(), src: null, hit: false }));
-const me = new Howler(sc), keys = {}; let pitch = 0, playing = false, started = false, third = false;
+const me = new Howler(sc), keys = {}, modMenu = () => { shop.menu.visible = !shop.menu.visible && wallet.owned.has(MENU); }; let pitch = 0, playing = false, started = false, third = false;
 P.headL.set(0, 1, 0); P.spawn(SPAWN, 0);
 
 function buzz(h, a, ms) { const g = h.src && h.src.gamepad, p = g && g.hapticActuators && g.hapticActuators[0]; if (p && p.pulse) p.pulse(a, ms); }
@@ -207,27 +207,28 @@ function flat(dt) {
     if (keys.Space && P.grounded) P.vel.y = 5;
   }
   hands.forEach((h, i) => {
-    const s = i ? 1 : -1, reach = playing && keys['mouse' + i], to = reach ? V(s * 0.16, -0.1, -0.85).applyQuaternion(tilt) : V(s * 0.24, -0.3, -0.08);
-    P.handL[i].lerp(to.add(P.headL), near(dt, 14)); h.rq.setFromAxisAngle(V(1, 0, 0), reach ? pitch : -0.9); h.want = reach ? [0.2, 0.1, 0.1] : [0.3, 0.4, 0.4]; h.src = null;
+    const s = i ? 1 : -1, reach = playing && keys['mouse' + i], shows = !i && !reach && shop.menu.visible, to = reach ? V(s * 0.16, -0.1, -0.85).applyQuaternion(tilt) : shows ? V(-0.3, -0.2, -0.42).applyQuaternion(tilt) : V(s * 0.24, -0.3, -0.08);
+    P.handL[i].lerp(to.add(P.headL), near(dt, 14)); h.rq.setFromAxisAngle(V(1, 0, 0), reach || shows ? pitch : -0.9); h.want = reach ? [0.2, 0.1, 0.1] : [0.3, 0.4, 0.4]; h.src = null;
   });
   P.step(dt); HQ.copy(P.q).multiply(tilt);
 }
 function vr(dt, fr) {
   const ref = ren.xr.getReferenceSpace(), eye = ref && fr.getViewerPose(ref); if (!eye) return;
-  P.headL.copy(eye.transform.position); const seen = [false, false]; let stick = 0, mute = false;
+  P.headL.copy(eye.transform.position); const seen = [false, false]; let stick = 0, mute = false, x = false;
   for (const s of fr.session.inputSources) {
     const i = s.handedness === 'left' ? 0 : s.handedness === 'right' ? 1 : -1; if (i < 0 || !s.gamepad) continue;
     const aim = fr.getPose(s.targetRaySpace, ref), grip = s.gripSpace && fr.getPose(s.gripSpace, ref) || aim; if (!aim) continue;
     const h = hands[i], b = s.gamepad.buttons, on = n => b[n] ? b[n].value || 0 : 0, thumb = [3, 4, 5].some(n => b[n] && (b[n].touched || b[n].pressed));
     seen[i] = true; h.src = s; P.handL[i].copy(grip.transform.position); h.rq.copy(aim.transform.orientation); h.want = [thumb ? 1 : 0, on(0), on(1)];
-    if (i) stick = s.gamepad.axes[2] || 0; else mute = !!(b[4] && b[4].pressed);
+    if (i) stick = s.gamepad.axes[2] || 0; else { x = !!(b[4] && b[4].pressed); mute = !!(b[5] && b[5].pressed); } // X and Y
   }
   seen.forEach((ok, i) => { if (!ok) { P.handL[i].set(i ? 0.2 : -0.2, -0.25, 0).add(P.headL); hands[i].src = null; hands[i].want = [0, 0, 0]; } });
   if (!VR.init) { VR.init = true; const f = V(0, 0, -1).applyQuaternion(eye.transform.orientation); P.spawn(HD.clone(), P.yaw - Math.atan2(-f.x, -f.z)); }
   if (Math.abs(stick) < 0.4) VR.turned = false; else if (Math.abs(stick) > 0.7 && !VR.turned) { VR.turned = true; P.turn(-Math.sign(stick) * Math.PI / 4); }
-  if (mute && !VR.btn) micToggle(); VR.btn = mute;
+  if (mute && !VR.btn) micToggle(); VR.btn = mute; if (x && !VR.menu) modMenu(); VR.menu = x;
   P.step(dt); HQ.copy(eye.transform.orientation).premultiply(P.q); // copy first: three's multiply reads _x, which a WebXR orientation lacks, and turns to NaN
 }
+const LEAN = Q().setFromAxisAngle(V(1, 0, 0), -0.3);
 function move(dt, fr) {
   if (VR.on) { if (fr) vr(dt, fr); } else flat(dt);
   // off the map or somehow lost: back to the clearing
@@ -236,6 +237,7 @@ function move(dt, fr) {
     h.p.copy(P.hands[i]); h.q.copy(P.q).multiply(h.rq); h.curl.forEach((c, n) => { h.curl[n] = T.MathUtils.damp(c, h.want[n], 16, dt); });
     if (P.touching[i] && !h.hit && started) { const v = P.avg.length(); thud(Math.min(0.5, 0.08 + v * 0.07)); buzz(h, Math.min(1, 0.2 + v * 0.1), 30); } h.hit = P.touching[i];
   });
+  shop.menu.quaternion.copy(hands[0].q).multiply(LEAN); shop.menu.position.set(0.165, 0.12, 0).applyQuaternion(shop.menu.quaternion).add(hands[0].p); // its left edge is in the left palm, so the hand covers nothing
   rig.position.copy(P.pos); rig.quaternion.copy(P.q);
   if (!VR.on) {
     view.position.copy(P.headL); view.rotation.set(pitch, 0, 0);
@@ -341,7 +343,7 @@ $('mic').onclick = micToggle;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !VR.on) menu(true); });
 addEventListener('keydown', e => {
   if (!playing || e.ctrlKey || e.metaKey) return; if (e.code === 'Escape') return menu(true); if (e.code === 'Space') e.preventDefault(); if (e.repeat) return;
-  keys[e.code] = true; if (e.code === 'KeyM') micToggle(); if (e.code === 'KeyV') third = !third;
+  keys[e.code] = true; if (e.code === 'KeyM') micToggle(); if (e.code === 'KeyX') modMenu(); if (e.code === 'KeyV') third = !third;
 });
 addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const button = e => e.button === 2 ? 'mouse1' : 'mouse0';
@@ -374,5 +376,5 @@ function frame(dt, fr) {
 }
 ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
-window.howlerGame = { buddy, wallet, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+window.howlerGame = { buddy, wallet, shop, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>

@@ -1,9 +1,9 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=2';
-import { HATS, LINES, INK, ink, merge } from './hats.js?v=2';
-import { headShape } from './howler.js?v=6';
+import { pieces, PLACE, TURN } from './shop.js?v=3';
+import { HATS, GOODS, LINES, price, INK, ink, merge } from './hats.js?v=3';
+import { headShape } from './howler.js?v=7';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
@@ -24,16 +24,16 @@ const GLOW = new T.MeshBasicMaterial({ vertexColors: true });
 // every word is a picture from signs/, all on one texture
 const DARK = '#17201c', LIST = '#26332d', WORDS = { // name: [letters, behind them, picture if it is not the name]
   'posh-shop': ['#39ff14', DARK], 'howl-coins': ['#ffd36b', DARK], cosmetics: ['#f1ead9', DARK], mods: ['#f1ead9', DARK], 'mod-menus': ['#f1ead9', DARK], 'coming-soon': ['#b9c9b4', DARK],
-  price: ['#ffffff', '#2c8a3d', 'digits'], 'are-you-sure': ['#ffffff', '#d42a22'], wear: ['#ffffff', '#2d6fb5'], 'take-off': ['#ffffff', '#59656b'],
+  price: ['#ffffff', '#2c8a3d', 'digits'], 'are-you-sure': ['#ffffff', '#d42a22'], wear: ['#ffffff', '#2d6fb5'], 'take-off': ['#ffffff', '#59656b'], owned: ['#ffffff', '#59656b'],
+  'menu-title': ['#ffd36b', '#2b1c10', 'basic-mod-menu'], empty: ['#a08c6c', '#2b1c10'], 'basic-mod-menu': ['#f1ead9', LIST],
   balance: ['#ff9a2e', DARK, 'digits'], plus: ['#4fe06a', LIST, 'digits'], minus: ['#ff5a4d', LIST, 'digits'], 'starting-coins': ['#f1ead9', LIST], ...Object.fromEntries(HATS.map(h => [h.name, ['#f1ead9', LIST]])),
 };
 async function words() {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), rows = Object.keys(WORDS), wide = {}, H = 35, ROW = 48, TOP = 6, CELL = 40; c.width = 512; c.height = 1024; // letters are 35 tall, digits 40 apart
-  console.assert(rows.length * ROW <= c.height, 'too many words for one texture');
+  const c = document.createElement('canvas'), g = c.getContext('2d'), rows = Object.keys(WORDS), wide = {}, H = 35, ROW = 48, TOP = 6, CELL = 40; c.width = 512; c.height = rows.length * ROW; // letters are 35 tall, digits 40 apart
   await Promise.all(rows.map(async (name, i) => { const pic = new Image(); pic.src = `signs/${WORDS[name][2] || name}.png`; try { await pic.decode(); } catch (e) { return; } g.drawImage(pic, 4, i * ROW + TOP); wide[name] = pic.naturalWidth; }));
   for (const [mode, k] of [['source-atop', 0], ['destination-over', 1]]) { g.globalCompositeOperation = mode; rows.forEach((name, i) => { g.fillStyle = WORDS[name][k]; g.fillRect(0, i * ROW, 512, ROW); }); }
   const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
-  const onto = (geo, name, x, y, w, h) => { const uv = geo.attributes.uv, top = rows.indexOf(name) * ROW + y; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / 512, 1 - (top + h - uv.getY(i) * h) / 1024); return geo; };
+  const onto = (geo, name, x, y, w, h) => { const uv = geo.attributes.uv, top = rows.indexOf(name) * ROW + y; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / 512, 1 - (top + h - uv.getY(i) * h) / c.height); return geo; };
   return {
     ink: new T.MeshBasicMaterial({ map }), plain: (geo, name) => onto(geo, name, 506, 24, 0, 0), // just the colour behind the letters
     write(name, tall, x = 0, y = 0, z = 0, turn = 0, from = 0) { // the board ends where the letters do, plus a small edge. from = 1: x is where it starts, not its middle
@@ -64,24 +64,30 @@ export async function drawShop(wallet) {
     if (g === rooms) put(INK, ink(at(CUBE, [5.3, 2.3, 0.06], [0, 1.45, 2.98]), '#2a2f31')); // the frame of the screen
     for (const [mat, list] of lots) g.add(new T.Mesh(merge(list), mat));
   }
+  // the one that can be bought: a wooden board with its name and five empty places for mods
+  const wood = new T.Group(), BOARD = [0.48, 0.56, 0.04], front = (w, h, y, name) => plain(new T.PlaneGeometry(w, h).translate(0, y, 0.022), name);
+  const face = merge([front(0.44, 0.08, 0.215, 'menu-title'), write('menu-title', 0.031, 0, 0.215, 0.024), ...[0, 1, 2, 3, 4].flatMap(i => [front(0.4, 0.066, 0.118 - i * 0.084, 'empty'), write('empty', 0.03, 0, 0.118 - i * 0.084, 0.024)])]);
+  wood.add(new T.Mesh(box(...BOARD, 'wood').geometry.scale(...BOARD), LOOKS.wood), new T.Mesh(merge([face, face.clone().rotateY(Math.PI)]), text)); // the same on both sides
+  const held = wood.clone(); held.scale.setScalar(0.6); held.visible = false;
   // mod menus on show above the stumps: a board with a coloured edge and rows of buttons, the same on both sides
   const menus = pieces.filter(o => o.kind === 'stump').map((o, i) => {
+    if (!i) { wood.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(wood); return wood; }
     const row = (y, w, c, h = 0.045) => ink(at(CUBE, [w, h, 0.05], [0, y, 0]), c), menu = new T.Mesh(merge([ink(at(CUBE, [0.44, 0.56, 0.03]), BRIGHT[i]), ink(at(CUBE, [0.4, 0.52, 0.04]), '#17201c'), row(0.2, 0.34, BRIGHT[i], 0.07), ...[0.09, 0.01, -0.07, -0.15].map((y, j) => row(y, 0.32, j === i ? '#39ff14' : '#5b6b66')), row(-0.22, 0.14, '#e8523f', 0.03)]), GLOW);
     menu.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(menu); return menu;
   });
   // the words that change, on the screen and the buttons, built again only when one of them does
   const live = new T.Mesh(new T.BufferGeometry(), text), spots = pieces.filter(o => o.kind === 'button'); let shown = ''; rooms.add(live);
   function refresh(t) {
-    const says = spots.map((o, i) => wallet.says(i, t)), now = wallet.coins + says.join(); if (now === shown) return; shown = now;
+    const says = GOODS.map(i => wallet.says(i, t)), now = wallet.coins + says.join(); if (now === shown) return; shown = now;
     const sheet = (w, h, y, z, name) => plain(new T.PlaneGeometry(w, h).translate(0, y, z), name);
     const screen = [sheet(5.1, 2.1, 0, 0, 'balance'), write('howl-coins', 0.15, -2.45, 0.88, 0.004, 0, 1), ...number('balance', wallet.coins, 0.11, 2.42, 0.88, 0.004, 1), sheet(4.9, 1.66, -0.12, 0.004, 'plus'),
-      ...wallet.log.flatMap(([what, coins], i) => { const y = 0.71 - (i + 0.5) * 1.66 / LINES; return [write(what === 'start' ? 'starting-coins' : HATS[what].name, 0.12, -2.35, y, 0.008, 0, 1), ...number(coins < 0 ? 'minus' : 'plus', (coins < 0 ? '' : '+') + coins, 0.12, 2.35, y, 0.008, 1)]; })];
+      ...wallet.log.flatMap(([what, coins], i) => { const y = 0.71 - (i + 0.5) * 1.66 / LINES; return [write(what === 'start' ? 'starting-coins' : HATS[what] ? HATS[what].name : what, 0.12, -2.35, y, 0.008, 0, 1), ...number(coins < 0 ? 'minus' : 'plus', (coins < 0 ? '' : '+') + coins, 0.12, 2.35, y, 0.008, 1)]; })];
     for (const o of screen) o.rotateY(Math.PI).translate(0, 1.45, 2.945);
     live.geometry.dispose(); live.geometry = merge([...screen, ...spots.flatMap((o, i) => {
-      const face = says[i] === 'price' ? number('price', HATS[i].price, 0.13) : [write(says[i], says[i] === 'are-you-sure' ? 0.042 : 0.08)];
+      const face = says[i] === 'price' ? number('price', price(GOODS[i]), 0.13) : [write(says[i], says[i] === 'are-you-sure' ? 0.042 : 0.08)];
       return [plain(new T.BoxGeometry(...o.size), says[i]), ...face.map(g => g.translate(0, 0, o.size.z / 2 + 0.003))].map(g => g.applyMatrix4(m.compose(o.p, o.q, ONE)));
     })]);
   }
-  return { porch, rooms, update(t) { sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }); } };
+  return { porch, rooms, menu: held, update(t) { sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }); } };
 }
 const ONE = new T.Vector3(1, 1, 1), SWAY = new T.Quaternion(), FRONT = new T.Vector3(0, 0, 1);
