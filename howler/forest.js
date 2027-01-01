@@ -1,6 +1,6 @@
 /* The map as plain solid shapes. index.html draws exactly these, so what you see is what you can grab. */
 import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
-import { ball, capsule, box, distance } from './loco.js?v=5';
+import { ball, capsule, box, distance } from './loco.js?v=6';
 
 const V = (x, y, z) => new Vector3(x, y, z);
 let seed = 4242; const rnd = (a = 0, b = 1) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647);

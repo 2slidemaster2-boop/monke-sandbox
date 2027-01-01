@@ -30,7 +30,7 @@ export const TUNE = {
   headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
   shoulder: 0.3, grow: 1.6,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
-  letGo: 0.1, leap: 2.5, slab: [0.3, 0.02, 0.21], slabLast: 3, // nor are sticky hands, which let go when pulled back this far or at this speed, and platforms (half sizes, and seconds until they fall)
+  letGo: 0.1, leap: 2.5, slab: [0.3, 0.02, 0.21], slabLast: 3, slabMost: 2, // nor are sticky hands, which let go when pulled back this far or at this speed, and platforms (half sizes, seconds until they fall, and how many hold at once)
   fuel: { fly: 3, 'sticky-walls': 5, platforms: 5 },       // seconds in the air, seconds on a wall and how many platforms, until the next time on real ground
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
@@ -179,7 +179,9 @@ export class Player {
   // a new platform under this point, if there is one left. It is soft at first: the body ignores it until it is clear of it, so it can never shove or trap anybody
   slab(at) {
     const W = this.world, [x, y, z] = TUNE.slab; if (!(this.fuel.platforms > 0)) return null; this.fuel.platforms--;
-    const s = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true, age: 0 }); W.extra.push(s); this.slabs.push(s); return s;
+    const s = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true, age: 0 }); W.extra.push(s); this.slabs.push(s);
+    if (this.slabs.length > TUNE.slabMost) { const old = this.slabs.shift(); W.extra = W.extra.filter(o => o !== old); }
+    return s;
   }
   rot(dt) { // old platforms give way
     const W = this.world; for (const s of this.slabs) s.age += dt;

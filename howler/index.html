@@ -36,19 +36,19 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a broken plank under that hand, which falls after 3 seconds. You get 3 seconds of flying, 5 seconds on sticky walls and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 3 seconds of flying, 5 seconds on sticky walls and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, TUNE, distance } from './loco.js?v=5';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=5';
-import { Land, where, buttons, HOLE } from './shop.js?v=7'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=9';
-import { Wallet, isHat, MENU, MODS, slapped } from './hats.js?v=5';
-import { ModMenu, PLANKS } from './menu.js?v=5';
-import { Buddy } from './buddy.js?v=8';
+import { Player, World, TUNE, distance } from './loco.js?v=6';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=6';
+import { Land, where, buttons, HOLE } from './shop.js?v=8'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=10';
+import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
+import { ModMenu, PLANKS } from './menu.js?v=6';
+import { Buddy } from './buddy.js?v=9';
 import { Howler, openness } from './howler.js?v=10'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -246,6 +246,8 @@ const aimedMod = () => planks.slots().findIndex((s, i) => { const hit = wallet.o
 const PLANK = new T.ExtrudeGeometry(new T.Shape([[-0.3, -0.21], [-0.05, -0.21], [0, -0.19], [0.06, -0.21], [0.27, -0.21], [0.33, -0.15], [0.25, -0.12], [0.3, -0.06], [0.05, -0.035], [0.27, -0.01], [0.34, 0.05], [0.26, 0.08], [0.31, 0.14], [0.24, 0.21], [-0.1, 0.21], [-0.13, 0.185], [-0.27, 0.21],
   [-0.33, 0.16], [-0.25, 0.12], [-0.31, 0.08], [-0.03, 0.06], [-0.28, 0.03], [-0.34, -0.02], [-0.25, -0.07], [-0.31, -0.12], [-0.26, -0.17]].map(p => new T.Vector2(...p))), { depth: TUNE.slab[1] * 2, bevelEnabled: false }).translate(0, 0, -TUNE.slab[1]).rotateX(-Math.PI / 2);
 { const uv = PLANK.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.5, 0.55 + uv.getY(i) * 1.1); } // two of the boards in the picture, so the line between them is one more crack
+const NAILS = merge([[-0.21, 0.16, 0.004, 0], [-0.2, -0.01, 0.04, 0.7], [-0.2, -0.15, 0.004, 0], [0.2, 0.15, 0.03, -0.5], [0.21, 0.03, 0.004, 0], [0.2, -0.15, 0.022, 0]].flatMap(([x, z, up, tilt]) => // where, how far each one sticks out, and how crooked
+  [ink(new T.CylinderGeometry(0.014, 0.012, 0.007, 6).translate(0, up, 0), '#6f6a66'), ink(new T.CylinderGeometry(0.005, 0.005, up + 0.01, 5).translate(0, up / 2 - 0.005, 0), '#8a5a3c')].map(g => g.rotateZ(tilt).translate(x, TUNE.slab[1], -z))));
 const OLD = new T.MeshLambertMaterial({ map: TEX.wood, color: new T.Color(0.8, 1.05, 1.6) }), broken = []; // OLD: greyer than fresh wood. broken: each { s, m, drop }: the solid shape, what is seen of it, and for how long it has been falling
 function crumble(dt) {
   for (const o of broken) {
@@ -261,7 +263,7 @@ function powers(fly, aim, holds, under) { // what the mods do, just before the p
   const on = m => playing && wallet.on.has(m); P.reach = wallet.on.has('long-arms') ? 1.8 : 1; P.sticky = on('sticky-walls'); P.fly = fly && on('fly') ? V(0, 0, -2.5).applyQuaternion(aim) : null; // slow: a walk is 3.5
   holds.forEach((hold, i) => {
     const want = !!hold && on('platforms'); if (want === held[i]) return; held[i] = want; const s = want && P.slab(under(i)); if (!s) return; // none left: press again after standing on the ground
-    const m = new T.Mesh(PLANK, OLD); sc.add(m); broken.push({ s, m, drop: 0 }); thud(0.4); buzz(hands[i], 0.6, 40);
+    const m = new T.Mesh(PLANK, OLD); m.add(new T.Mesh(NAILS, INK)); sc.add(m); broken.push({ s, m, drop: 0 }); thud(0.4); buzz(hands[i], 0.6, 40);
   });
 }
 function move(dt, fr) {

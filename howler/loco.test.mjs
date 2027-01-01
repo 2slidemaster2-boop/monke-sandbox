@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Camera } from '../cubes/three.module.min.js';
-import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=5';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=5';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=7'; // also cuts the doorway into the cliff
-import { parse, Orders, Line } from './buddy.js?v=8';
-import { advance, MARKS, PLANKS } from './menu.js?v=5';
+import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=6';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=6';
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=8'; // also cuts the doorway into the cliff
+import { parse, Orders, Line } from './buddy.js?v=9';
+import { advance, MARKS, PLANKS } from './menu.js?v=6';
 import { behind } from './mirror.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
@@ -72,6 +72,7 @@ wall(); p.sticky = true; run(p, 10, k => reachOut(1, 1.3, -0.65 * k)); for (let 
 p = make([], V(0, 3, 0)); run(p, 5, () => reachOut(0, 0.7, 0)); { const q = make([], V(0, 3, 0)); run(q, 5, () => q.handL[0].set(-0.2, 0.7, 0)); assert.ok(p.slab(p.hands[0]).soft);
   p.handL.forEach((h, i) => h.set(i ? 0.7 : -0.7, 1.2, 0)); q.handL.forEach((h, i) => h.copy(p.handL[i])); run(p, 20); run(q, 20); near(p.head.distanceTo(q.head), 0, 1e-6, 'falls through its own new platform'); }
 p = make([], V(0, 3, 0)); run(p, 1); p.slab(p.head.clone().setY(p.head.y - 0.44)); const stood = p.head.y; run(p, 72); p.slab(V(9, 1, 0)); run(p, 141); near(p.head.y, stood, 0.01, 'stands on one for 3 s'); assert.ok(p.grounded && p.world.extra.length === 2); run(p, 5); assert.ok(p.head.y < stood && !p.grounded && p.slabs.length === 1 && p.world.extra.length === 1, 'then it gives way, and a later one does not yet'); run(p, 100); assert.ok(p.head.y < stood - 2 && !p.slabs.length && !p.world.extra.length, 'gone');
+p = make([], V(0, 3, 0)); { const [a, b, c] = [5, 6, 7].map(x => p.slab(V(x, 1, 0))); assert.ok(p.slabs.length === 2 && !p.slabs.includes(a) && p.world.extra.length === 2 && p.world.extra.includes(b) && p.world.extra.includes(c) && !p.world.extra.includes(a) && p.fuel.platforms === 2, 'a third one drops the oldest'); }
 p = make([], V(0, 3, 0)); run(p, 10, () => reachOut(0, 0.6, -0.4)); p.slab(p.hands[0]); { const y = p.slabs[0].p.y; run(p, 40, k => reachOut(0, 0.7 - 0.35 * k, -0.4)); assert.ok(p.touching[0] && p.hands[0].y > y && p.head.y > y + 0.5, 'a hand pushes off it'); }
 
 // a planted hand stays put and the body goes the other way

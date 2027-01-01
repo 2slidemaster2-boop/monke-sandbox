@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=5';
-import { shapes, leanBack } from './forest.js?v=5';
+import { World, box } from './loco.js?v=6';
+import { shapes, leanBack } from './forest.js?v=6';
 import design from './shop-design.js?v=1';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
