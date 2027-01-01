@@ -30,7 +30,7 @@ export const TUNE = {
   headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
   shoulder: 0.3, grow: 1.6,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
-  letGo: 0.1, leap: 2.5, slab: [0.25, 0.02, 0.25],        // nor are sticky hands, which let go when pulled back this far or at this speed, and platforms (half sizes)
+  letGo: 0.1, leap: 2.5, slab: [0.3, 0.02, 0.21], slabLast: 3, // nor are sticky hands, which let go when pulled back this far or at this speed, and platforms (half sizes, and seconds until they fall)
   fuel: { fly: 3, 'sticky-walls': 5, platforms: 5 },       // seconds in the air, seconds on a wall and how many platforms, until the next time on real ground
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
@@ -143,7 +143,7 @@ export class Player {
     this.touching = [false, false]; this.grounded = false; this.wet = 0; this.arms = [V(), V()];
     this.reach = 1; this.long = [1, 1]; // how long the arms should be, and how long each is by now
     this.fly = null; this.loose = [false, false]; // the speed to fly at. Loose hands touch without moving the body: both in flight, and after it until they are free
-    this.sticky = false; this.grip = [null, null]; this.slabs = [null, null]; // what each hand sticks to, { s, n }, and the platform under it
+    this.sticky = false; this.grip = [null, null]; this.slabs = []; // what each hand sticks to, { s, n }, and the platforms that have not fallen yet
     this.fuel = { ...TUNE.fuel }; this.floor = false; // what is left for the mods, and whether the body is on something other than its own platforms
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
@@ -176,13 +176,17 @@ export class Player {
     }
   }
 
-  // a platform under this point, or none. It is soft at first: the body ignores it until it is clear of it, so it can never shove or trap anybody
-  slab(i, at) {
-    const W = this.world, [x, y, z] = TUNE.slab; W.extra = W.extra.filter(s => s !== this.slabs[i]); this.slabs[i] = null;
-    if (at && this.fuel.platforms > 0 && this.fuel.platforms--) W.extra.push(this.slabs[i] = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true }));
+  // a new platform under this point, if there is one left. It is soft at first: the body ignores it until it is clear of it, so it can never shove or trap anybody
+  slab(at) {
+    const W = this.world, [x, y, z] = TUNE.slab; if (!(this.fuel.platforms > 0)) return null; this.fuel.platforms--;
+    const s = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true, age: 0 }); W.extra.push(s); this.slabs.push(s); return s;
+  }
+  rot(dt) { // old platforms give way
+    const W = this.world; for (const s of this.slabs) s.age += dt;
+    this.slabs = this.slabs.filter(s => s.age < TUNE.slabLast); W.extra = W.extra.filter(s => s.age < TUNE.slabLast);
   }
   harden() {
-    for (const s of this.slabs) if (s && s.soft) s.soft = [0, 1, 2, 3, 4].some(k => distance(s, V().copy(this.head).setY(this.head.y - TUNE.bodyDrop * k / 4), V()) < TUNE.bodyR + 0.002);
+    for (const s of this.slabs) if (s.soft) s.soft = [0, 1, 2, 3, 4].some(k => distance(s, V().copy(this.head).setY(this.head.y - TUNE.bodyDrop * k / 4), V()) < TUNE.bodyR + 0.002);
   }
   body(f) { // do something as the body, which does not feel soft platforms
     const W = this.world, all = W.near; W.near = all.filter(s => !s.soft); f(); W.near = all;
@@ -190,7 +194,7 @@ export class Player {
 
   step(dt) {
     if (!(this.fuel.fly > 0)) this.fly = null;
-    this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); if (this.fly) { this.loose = [true, true]; this.grip = [null, null]; } this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.burn(dt);
+    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); if (this.fly) { this.loose = [true, true]; this.grip = [null, null]; } this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.burn(dt);
   }
   // flying and hanging on a wall use up fuel. Standing on real ground, on the feet or the hands, brings all of it back
   burn(dt) {

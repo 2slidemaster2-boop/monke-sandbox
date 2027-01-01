@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Camera } from '../cubes/three.module.min.js';
-import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=4';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=4';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=6'; // also cuts the doorway into the cliff
-import { parse, Orders, Line } from './buddy.js?v=7';
-import { advance, MARKS, PLANKS } from './menu.js?v=4';
+import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=5';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=5';
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=7'; // also cuts the doorway into the cliff
+import { parse, Orders, Line } from './buddy.js?v=8';
+import { advance, MARKS, PLANKS } from './menu.js?v=5';
 import { behind } from './mirror.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
@@ -52,8 +52,8 @@ rest(p); run(p, 300); near(p.head.y, 0.49, 0.01, 'and lands'); assert.ok(p.loose
 // what the mods use up. 3 s in the air, and only real ground brings it back: not the air, not an own platform, not a wall
 { const full = TUNE.fuel; assert.deepEqual(full, { fly: 3, 'sticky-walls': 5, platforms: 5 }); p = make(); run(p, 20); let flown = 0, y = 0, top = 0; run(p, 300, () => { p.fly = V(0, 2.5, 0); top = Math.max(top, p.head.y); if (p.fuel.fly > 0) flown += dt; else if (!y) y = p.head.y; });
   near(flown, 3, 0.03, 'flying time'); assert.ok(y > 5 && y < 8.1 && top < 8.5, 'slowly ' + y); p = make([], V(0, 9, 0)); p.fuel = { fly: 0, 'sticky-walls': 0, platforms: 1 }; p.fly = V(0, 5, 0); run(p, 1); assert.ok(!p.fly && p.vel.y < 0, 'empty');
-  p.slab(1, p.head.clone().setY(p.head.y - 0.5)); run(p, 100); assert.ok(p.grounded && p.head.y > 8, 'stands on its platform'); assert.deepEqual(p.fuel, { fly: 0, 'sticky-walls': 0, platforms: 0 }, 'which fills nothing'); p.slab(0, p.head); assert.ok(!p.slabs[0], 'none left');
-  p.slab(1, null); run(p, 60); assert.equal(p.fuel.fly, 0, 'nor does falling'); run(p, 200); assert.deepEqual(p.fuel, full, 'the ground does'); let made = 0; p = make([], V(0, 9, 0)); for (let i = 0; i < 9; i++) { p.slab(0, p.head); made += !!p.slabs[0]; p.slab(0, null); } assert.equal(made, 5, 'platforms');
+  p.slab(p.head.clone().setY(p.head.y - 0.5)); run(p, 100); assert.ok(p.grounded && p.head.y > 8, 'stands on its platform'); assert.deepEqual(p.fuel, { fly: 0, 'sticky-walls': 0, platforms: 0 }, 'which fills nothing'); assert.ok(!p.slab(p.head), 'none left');
+  run(p, 176); assert.equal(p.fuel.fly, 0, 'nor does falling'); run(p, 200); assert.deepEqual(p.fuel, full, 'the ground does'); let made = 0; p = make([], V(0, 9, 0)); for (let i = 0; i < 9; i++) made += !!p.slab(p.head); assert.equal(made, 5, 'platforms');
   p = make(); p.fuel.fly = 0; run(p, 20); assert.equal(p.fuel.fly, 3); p = make([], V(0, 1, 0)); p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.2, 0)); p.fuel.fly = 0; run(p, 40); assert.ok(!p.grounded && p.fuel.fly === 3, 'standing on the hands counts'); }
 
 // sticky hands hold on a bare wall, a little off it too, climb it hand over hand, and let go when pulled off
@@ -68,11 +68,11 @@ wall(); p.sticky = true; run(p, 10, k => reachOut(1, 1.3, -0.65 * k)); for (let 
   const bare = cling(false); assert.ok(bare < 1 && p.head.y < 1, 'slips ' + bare); const held = cling(true); assert.ok(held > 4.5 && held < 5.6 && p.head.y < 1.5, `held ${held} ${p.head.y}`);
   p = make([cliff], at(6)); run(p, 6, k => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 1, -0.3 * k))); run(p, 6, k => p.handL.forEach(h => h.setZ(-0.3 - 0.5 * k))); assert.ok(p.vel.z > 1, 'pushes off ' + p.vel.z); }
 
-// platforms: never move the body by appearing or going, even through it, carry a hand and a body, one per hand
-p = make([], V(0, 3, 0)); run(p, 5, () => reachOut(0, 0.7, 0)); { const q = make([], V(0, 3, 0)); run(q, 5, () => q.handL[0].set(-0.2, 0.7, 0)); p.slab(0, p.hands[0]); assert.ok(p.slabs[0].soft); p.slab(0, p.hands[0]); assert.equal(p.world.extra.length, 1);
+// platforms: never move the body by appearing, even through it, carry a hand and a body, and give way after 3 s, however many there are
+p = make([], V(0, 3, 0)); run(p, 5, () => reachOut(0, 0.7, 0)); { const q = make([], V(0, 3, 0)); run(q, 5, () => q.handL[0].set(-0.2, 0.7, 0)); assert.ok(p.slab(p.hands[0]).soft);
   p.handL.forEach((h, i) => h.set(i ? 0.7 : -0.7, 1.2, 0)); q.handL.forEach((h, i) => h.copy(p.handL[i])); run(p, 20); run(q, 20); near(p.head.distanceTo(q.head), 0, 1e-6, 'falls through its own new platform'); }
-p = make([], V(0, 3, 0)); run(p, 1); p.slab(1, p.head.clone().setY(p.head.y - 0.44)); const stood = p.head.y; run(p, 100); near(p.head.y, stood, 0.01, 'stands on one'); assert.ok(p.grounded); p.slab(1, null); run(p, 100); assert.ok(p.head.y < stood - 2 && !p.world.extra.length, 'gone again');
-p = make([], V(0, 3, 0)); run(p, 10, () => reachOut(0, 0.6, -0.4)); p.slab(0, p.hands[0]); { const y = p.slabs[0].p.y; run(p, 40, k => reachOut(0, 0.7 - 0.35 * k, -0.4)); assert.ok(p.touching[0] && p.hands[0].y > y && p.head.y > y + 0.5, 'a hand pushes off it'); }
+p = make([], V(0, 3, 0)); run(p, 1); p.slab(p.head.clone().setY(p.head.y - 0.44)); const stood = p.head.y; run(p, 72); p.slab(V(9, 1, 0)); run(p, 141); near(p.head.y, stood, 0.01, 'stands on one for 3 s'); assert.ok(p.grounded && p.world.extra.length === 2); run(p, 5); assert.ok(p.head.y < stood && !p.grounded && p.slabs.length === 1 && p.world.extra.length === 1, 'then it gives way, and a later one does not yet'); run(p, 100); assert.ok(p.head.y < stood - 2 && !p.slabs.length && !p.world.extra.length, 'gone');
+p = make([], V(0, 3, 0)); run(p, 10, () => reachOut(0, 0.6, -0.4)); p.slab(p.hands[0]); { const y = p.slabs[0].p.y; run(p, 40, k => reachOut(0, 0.7 - 0.35 * k, -0.4)); assert.ok(p.touching[0] && p.hands[0].y > y && p.head.y > y + 0.5, 'a hand pushes off it'); }
 
 // a planted hand stays put and the body goes the other way
 p = make(); run(p, 20); const reach = (z, y = 0.45) => p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, y, z));
@@ -176,7 +176,7 @@ for (const s of shapes.filter(s => ['rock', 'caverock', 'bark', 'pillar'].includ
 // all the other mods at once, switched on and off at random moments
 function mess(round, i) { p.fuel = { ...TUNE.fuel }; // never empty, so wilder than anybody can
   p.sticky = round % 3 === 1 && i % 150 > 40; if (i % 60 === 0) p.fly = round % 4 === 2 && i % 120 ? dir().multiplyScalar(6) : null; if (!i) p.world.extra = [];
-  if (round % 3 === 2 && i % 25 === 0) { const k = i / 25 % 2; p.slab(k, p.slabs[k] ? null : p.hands[k]); }
+  if (round % 3 === 2 && i % 25 === 0) p.slab(p.hands[i / 25 % 2]);
 }
 // the well: float at the surface, paddle, dive, climb out
 const swimmer = (x, y, z) => { p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(V(PIT.x + x, y, PIT.z + z)); return p; }, arms = (x, y, z) => p.handL.forEach((h, i) => h.set((i ? 1 : -1) * x, 1 + y, z));
@@ -303,7 +303,7 @@ let out = 0, over = 0;
 for (let k = 0; k < 96; k++) {
   const a = k / 96 * Math.PI * 2, u = V(Math.sin(a), 0, Math.cos(a)), h = 3 + k % 7 * 4; p = new Player(world); p.headL.set(0, 1, 0); rest(p); let r = 41.5, from; do from = u.clone().multiplyScalar(r).setY(h); while ((r -= 0.5) > 30 && shapes.some(s => distance(s, from, n) < 0.3)); p.spawn(from, a + Math.PI); const to = [V(), V()]; p.reach = k % 2 ? 1.8 : 1;
   run(p, 500, (_, i) => {
-    p.fuel = { ...TUNE.fuel }; p.sticky = k % 3 > 0; p.fly = i % 200 < (k % 3 === 1 ? 60 : 150) ? u.clone().multiplyScalar(6).add(V(0, rnd(-1, 5), 0)).addScaledVector(V(u.z, 0, -u.x), rnd(-6, 6)) : null; if (k % 4 === 3 && i % 25 === 0) p.slab(i / 25 % 2, p.hands[i / 25 % 2]);
+    p.fuel = { ...TUNE.fuel }; p.sticky = k % 3 > 0; p.fly = i % 200 < (k % 3 === 1 ? 60 : 150) ? u.clone().multiplyScalar(6).add(V(0, rnd(-1, 5), 0)).addScaledVector(V(u.z, 0, -u.x), rnd(-6, 6)) : null; if (k % 4 === 3 && i % 25 === 0) p.slab(p.hands[i / 25 % 2]);
     if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((q, j) => q.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.addScaledVector(u, 12);
     if (!where(p.head).shop) out = Math.max(out, Math.hypot(p.head.x, p.head.z)); over = Math.max(over, p.head.y);
   }); world.extra = [];

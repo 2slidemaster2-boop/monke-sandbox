@@ -36,19 +36,19 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a platform under that hand. You get 3 seconds of flying, 5 seconds on sticky walls and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, hold Q or E for a platform under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: hold A to fly where your right hand points, squeeze a grip for a broken plank under that hand, which falls after 3 seconds. You get 3 seconds of flying, 5 seconds on sticky walls and 5 platforms, and all of it back when you stand on the ground.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand, M mutes, X shows your mod menu (look at a mod and click to switch it), hold F to fly where you look, press Q or E for a plank under your feet, click a button in the forest to press it, V shows your howler, Esc for this menu.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, TUNE, distance } from './loco.js?v=4';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=4';
-import { Land, where, buttons, HOLE } from './shop.js?v=6'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=8';
+import { Player, World, TUNE, distance } from './loco.js?v=5';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=5';
+import { Land, where, buttons, HOLE } from './shop.js?v=7'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=9';
 import { Wallet, isHat, MENU, MODS, slapped } from './hats.js?v=5';
-import { ModMenu, PLANKS } from './menu.js?v=4';
-import { Buddy } from './buddy.js?v=7';
+import { ModMenu, PLANKS } from './menu.js?v=5';
+import { Buddy } from './buddy.js?v=8';
 import { Howler, openness } from './howler.js?v=10'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -229,7 +229,7 @@ function vr(dt, fr) {
     const aim = fr.getPose(s.targetRaySpace, ref), grip = s.gripSpace && fr.getPose(s.gripSpace, ref) || aim; if (!aim) continue;
     const h = hands[i], b = s.gamepad.buttons, on = n => b[n] ? b[n].value || 0 : 0, thumb = [3, 4, 5].some(n => b[n] && (b[n].touched || b[n].pressed));
     seen[i] = true; h.src = s; P.handL[i].copy(grip.transform.position); h.rq.copy(aim.transform.orientation); h.want = [thumb ? 1 : 0, on(0), on(1)];
-    squeeze[i] = on(1) > (P.slabs[i] ? 0.3 : 0.6);
+    squeeze[i] = on(1) > (held[i] ? 0.3 : 0.6);
     if (i) { stick = s.gamepad.axes[2] || 0; a = !!(b[4] && b[4].pressed); } else { x = !!(b[4] && b[4].pressed); mute = !!(b[5] && b[5].pressed); } // X and Y
   }
   seen.forEach((ok, i) => { if (!ok) { P.handL[i].set(i ? 0.2 : -0.2, -0.25, 0).add(P.headL); hands[i].src = null; hands[i].want = [0, 0, 0]; } });
@@ -242,14 +242,26 @@ function vr(dt, fr) {
 let flipT = 0, pressed = [0, -1]; // pressed: as in the shop, a hand has to leave the mod before it can press again
 function flipMod(i) { const t = performance.now(); if (t < flipT || !wallet.flip(MODS[i])) return; flipT = t + 700; thud(0.5); buzz(hands[1], 1, 60); }
 const aimedMod = () => planks.slots().findIndex((s, i) => { const hit = wallet.owned.has(MODS[i]) && new World([s]).cast(HD, 0, V(0, 0, -1).applyQuaternion(HQ), 2); return hit && distance(s, hit.point, M) < 0.01; }); // the ground can be hit too
-const slabs = [0, 1].map(() => { const m = new T.Mesh(new T.BoxGeometry(...TUNE.slab.map(n => n * 2)), new T.MeshLambertMaterial({ map: TEX.wood })); m.visible = false; sc.add(m); return m; });
+// a platform is a weathered plank with splintered ends and a crack from each of them. It trembles before it gives way
+const PLANK = new T.ExtrudeGeometry(new T.Shape([[-0.3, -0.21], [-0.05, -0.21], [0, -0.19], [0.06, -0.21], [0.27, -0.21], [0.33, -0.15], [0.25, -0.12], [0.3, -0.06], [0.05, -0.035], [0.27, -0.01], [0.34, 0.05], [0.26, 0.08], [0.31, 0.14], [0.24, 0.21], [-0.1, 0.21], [-0.13, 0.185], [-0.27, 0.21],
+  [-0.33, 0.16], [-0.25, 0.12], [-0.31, 0.08], [-0.03, 0.06], [-0.28, 0.03], [-0.34, -0.02], [-0.25, -0.07], [-0.31, -0.12], [-0.26, -0.17]].map(p => new T.Vector2(...p))), { depth: TUNE.slab[1] * 2, bevelEnabled: false }).translate(0, 0, -TUNE.slab[1]).rotateX(-Math.PI / 2);
+{ const uv = PLANK.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.5, 0.55 + uv.getY(i) * 1.1); } // two of the boards in the picture, so the line between them is one more crack
+const OLD = new T.MeshLambertMaterial({ map: TEX.wood, color: new T.Color(0.8, 1.05, 1.6) }), broken = []; // OLD: greyer than fresh wood. broken: each { s, m, drop }: the solid shape, what is seen of it, and for how long it has been falling
+function crumble(dt) {
+  for (const o of broken) {
+    const { s, m } = o, left = TUNE.slabLast - s.age; m.position.copy(s.p); m.quaternion.copy(s.q);
+    if (P.slabs.includes(s)) { if (left < 0.5) { if (!o.creak) { o.creak = true; thud(0.3); } m.position.y += Math.sin(s.age * 70) * 0.006; m.rotateZ(Math.sin(s.age * 55) * 0.03); } continue; }
+    if (!o.drop) thud(0.5); o.drop += dt; m.position.y -= 4.9 * o.drop ** 2; m.rotateZ(o.drop * 1.6).rotateX(o.drop * 0.9);
+  }
+  for (const o of broken.filter(o => o.drop > 1)) { o.m.removeFromParent(); broken.splice(broken.indexOf(o), 1); }
+}
 const held = [false, false], NAMES = { fly: 'Fly', 'sticky-walls': 'Sticky walls', platforms: 'Platforms' };
 const fuelText = () => Object.keys(NAMES).filter(m => wallet.on.has(m) && P.fuel[m] < TUNE.fuel[m]).map(m => `${NAMES[m]} ${Math.ceil(P.fuel[m])}${m === 'platforms' ? '' : 's'}`).join('   '); // what is left, and nothing while all of it is
 function powers(fly, aim, holds, under) { // what the mods do, just before the player moves
   const on = m => playing && wallet.on.has(m); P.reach = wallet.on.has('long-arms') ? 1.8 : 1; P.sticky = on('sticky-walls'); P.fly = fly && on('fly') ? V(0, 0, -2.5).applyQuaternion(aim) : null; // slow: a walk is 3.5
   holds.forEach((hold, i) => {
-    const want = !!hold && on('platforms'); if (want === held[i]) return; held[i] = want; P.slab(i, want ? under(i) : null); slabs[i].visible = !!P.slabs[i]; if (!P.slabs[i]) return; // none left: press again after standing on the ground
-    slabs[i].position.copy(P.slabs[i].p); slabs[i].quaternion.copy(P.slabs[i].q); thud(0.4); buzz(hands[i], 0.6, 40);
+    const want = !!hold && on('platforms'); if (want === held[i]) return; held[i] = want; const s = want && P.slab(under(i)); if (!s) return; // none left: press again after standing on the ground
+    const m = new T.Mesh(PLANK, OLD); sc.add(m); broken.push({ s, m, drop: 0 }); thud(0.4); buzz(hands[i], 0.6, 40);
   });
 }
 function move(dt, fr) {
@@ -386,7 +398,7 @@ function size() { if (ren.xr.isPresenting) return; ren.setSize(innerWidth, inner
 
 /* ---------- loop ---------- */
 function frame(dt, fr) {
-  move(dt, fr); net(dt); voice(dt); sky.position.copy(HD);
+  move(dt, fr); crumble(dt); net(dt); voice(dt); sky.position.copy(HD);
   const under = P.world.depth(HD) > 0, t = performance.now() / 1000; cave.visible = under; twigSkin.visible = murk.visible = !under; sc.fog.near = under ? 0 : 14; sc.fog.far = under ? 30 : 75;
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
   const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); }); me.wear(wallet.worn);
