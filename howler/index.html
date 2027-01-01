@@ -42,8 +42,10 @@ a{color:#e8b13f}
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { World, Player, distance } from './loco.js';
+import { Player, distance } from './loco.js';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js';
+import { Land, where, HOLE } from './shop.js?v=1'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=1';
 import { Howler, openness } from './howler.js?v=4'; // bump v when howler.js changes, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -90,12 +92,13 @@ const stretch = (map, perMetre) => {
   m.customProgramCacheKey = () => 'stretch' + perMetre; return m;
 };
 const M = V(), UP = V(0, 1, 0), mat = new T.Matrix4(), tint = new T.Color();
-function instances(geo, material, list, wobble = 0.12, into = sc) { // list of [position, quaternion, scale]
+const forest = new T.Group(); sc.add(forest); // all of it is skipped inside the shop
+function instances(geo, material, list, wobble = 0.12, into = forest) { // list of [position, quaternion, scale]
   const m = new T.InstancedMesh(geo, material, list.length);
   list.forEach(([p, q, s], i) => { m.setMatrixAt(i, mat.compose(p, q, s)); m.setColorAt(i, tint.setScalar(1 - rnd() * wobble * 2)); });
   m.computeBoundingSphere(); into.add(m);
 }
-const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFromAxisAngle(UP, rnd() * 6.28), cave = new T.Group(); let twigSkin, water, ray, murk; sc.add(cave); // the cave is only drawn from below, the branches only from above
+const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFromAxisAngle(UP, rnd() * 6.28), cave = new T.Group(); let twigSkin, water, ray, murk; forest.add(cave); // the cave is only drawn from below, the branches only from above
 {
   const along = s => Q().setFromUnitVectors(UP, V().subVectors(s.b, s.a).normalize()), bark = of('bark'), barkMat = stretch(TEX.bark, 5);
   instances(new T.CylinderGeometry(1, 1, 1, 10, 1, true), barkMat, bark.map(s => [s.p, along(s), V(s.r * 1.02, s.a.distanceTo(s.b), s.r * 1.02)]));
@@ -108,20 +111,20 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
     }
   });
   const skin = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pos, 3)).setAttribute('uv', new T.Float32BufferAttribute(uv2, 2)); skin.setIndex(index);
-  sc.add(twigSkin = new T.Mesh(skin, new T.MeshLambertMaterial({ map: TEX.bark, flatShading: true })));
+  forest.add(twigSkin = new T.Mesh(skin, new T.MeshLambertMaterial({ map: TEX.bark, flatShading: true })));
   instances(new T.DodecahedronGeometry(1.06, 1), stretch(TEX.rock, 2), of('rock').map(s => [s.p, spin(), V(s.r, s.r, s.r)]));
   const cube = new T.BoxGeometry(2, 2, 2);
   instances(cube, stretch(TEX.wood, 2), of('wood').map(s => [s.p, s.q, s.half]), 0.06);
   instances(cube, stretch(TEX.cliff, 1), of('cliff').map(s => [s.p, s.q, s.half]));
   const lawn = new T.MeshLambertMaterial({ map: TEX.grass }), corners = (n, r) => Array.from({ length: n }, (_, i) => new T.Vector2(PIT.x + Math.cos((i + 0.5) / n * 6.28319) * r / Math.cos(Math.PI / n), -PIT.z + Math.sin((i + 0.5) / n * 6.28319) * r / Math.cos(Math.PI / n)));
-  const flat = (outline, hole, y, tiles, up = 1) => { // a level sheet with the well cut out
-    const s = new T.Shape(outline); if (hole) s.holes.push(new T.Path(corners(8, PIT.hole))); const g = new T.ShapeGeometry(s), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * tiles, uv.getY(i) * tiles);
+  const flat = (outline, holes, y, tiles, up = 1) => { // a level sheet, with the well and any other holes cut out
+    const s = new T.Shape(outline); if (holes) s.holes.push(new T.Path(corners(8, PIT.hole)), ...holes); const g = new T.ShapeGeometry(s), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * tiles, uv.getY(i) * tiles);
     g.rotateX(-Math.PI / 2); g.translate(0, y, 0); if (up < 0) { g.index.array.reverse(); g.computeVertexNormals(); } return g; };
-  sc.add(new T.Mesh(flat([[-100, -100], [100, -100], [100, 100], [-100, 100]].map(c => new T.Vector2(...c)), true, 0, 0.6), lawn));
+  forest.add(new T.Mesh(flat([[-100, -100], [100, -100], [100, 100], [-100, 100]].map(c => new T.Vector2(...c)), [new T.Path(HOLE.map(p => new T.Vector2(p.x, -p.z)))], 0, 0.6), lawn));
   for (const s of of('hill')) { // only the cap that sticks out
     const g = new T.SphereGeometry(s.r, 28, 8, 0, Math.PI * 2, 0, Math.acos(clamp(-s.p.y / s.r, -1, 1)) + 0.03), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) * 0.6, p.getZ(i) * 0.6);
-    const m = new T.Mesh(g, lawn); m.position.copy(s.p); sc.add(m);
+    const m = new T.Mesh(g, lawn); m.position.copy(s.p); forest.add(m);
   }
   instances(new T.IcosahedronGeometry(1, 1), stretch(TEX.leaf, 1.3), leaves.map(l => [l.p, spin(), l.s]), 0.2);
   const blade = texture(16, 16, g => { g.fillStyle = '#6f9a42'; for (let x = 1; x < 15; x += 2) { const h = 6 + rnd() * 10 | 0; g.fillRect(x, 16 - h, 1 + (x & 1), h); } });
@@ -139,20 +142,22 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
     const g = new T.CylinderGeometry(r / Math.cos(Math.PI / n), r / Math.cos(Math.PI / n), top - low, n, 1, true, -Math.PI / n), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.round(r * 6.28 * tiles), uv.getY(i) * (top - low) * tiles);
     const m = new T.Mesh(g, new T.MeshLambertMaterial({ map, side: T.BackSide })); m.position.set(PIT.x, (top + low) / 2, PIT.z); return m; };
   instances(cube, stretch(mossRock, 1), of('stone').map(s => [s.p, s.q, s.half])); instances(cube, stretch(TEX.wood, 2), of('timber').map(s => [s.p, s.q, s.half]), 0.06);
-  sc.add(pipe(8, PIT.hole, 0, PIT.roof, mossRock, 0.5)); cave.add(pipe(12, PIT.wide, PIT.roof, PIT.floor, mossCliff, 0.2));
+  forest.add(pipe(8, PIT.hole, 0, PIT.roof, mossRock, 0.5)); cave.add(pipe(12, PIT.wide, PIT.roof, PIT.floor, mossCliff, 0.2));
   const stone = new T.MeshLambertMaterial({ map: TEX.cliff, emissive: '#24403f' }), bed = new T.MeshLambertMaterial({ map: TEX.rock, color: '#d9cfa4' });
-  cave.add(new T.Mesh(flat(corners(12, PIT.wide), true, PIT.roof, 0.4, -1), stone), new T.Mesh(flat(corners(12, PIT.wide), false, PIT.floor, 0.4), bed));
+  cave.add(new T.Mesh(flat(corners(12, PIT.wide), [], PIT.roof, 0.4, -1), stone), new T.Mesh(flat(corners(12, PIT.wide), null, PIT.floor, 0.4), bed));
   instances(new T.DodecahedronGeometry(1.06, 1), stretch(mossCliff, 1), of('caverock').map(s => [s.p, spin(), V(s.r, s.r, s.r)]), 0.12, cave);
   instances(new T.CylinderGeometry(1, 1, 1, 10, 1, true), stretch(mossCliff, 0.2), of('pillar').map(s => [s.p, spin(), V(s.r * 1.02, s.a.distanceTo(s.b), s.r * 1.02)]), 0.12, cave);
   instances(grass, blades, weeds.flatMap(t => cross(t, 1.6)), 0.12, cave);
   const beam = texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#fff'); k.addColorStop(1, '#000'); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }); beam.wrapT = T.ClampToEdgeWrapping;
   ray = new T.Mesh(new T.CylinderGeometry(0.9, 3.6, PIT.roof - PIT.floor, 12, 1, true), new T.MeshBasicMaterial({ map: beam, color: '#bdf3e6', blending: T.AdditiveBlending, transparent: true, depthWrite: false, side: T.DoubleSide, fog: false })); ray.position.set(PIT.x, (PIT.roof + PIT.floor) / 2, PIT.z); cave.add(ray);
   const ripple = texture(32, 32, g => { g.fillStyle = '#2f8f9b'; g.fillRect(0, 0, 32, 32); for (let i = 0; i < 26; i++) { g.fillStyle = ['#3fa6ae', '#7fd0cd', '#28808d'][i % 3]; g.fillRect(rnd() * 32 | 0, rnd() * 32 | 0, 3 + rnd() * 6 | 0, 1); } });
-  water = new T.Mesh(flat(corners(8, PIT.hole), false, 0, 0.7), new T.MeshBasicMaterial({ map: ripple, transparent: true, opacity: 0.8, side: T.DoubleSide, depthWrite: false })); water.position.y = PIT.level; sc.add(water);
-  murk = new T.Mesh(flat(corners(8, PIT.hole), false, PIT.roof, 1), new T.MeshBasicMaterial({ color: '#0f4650' })); sc.add(murk); // what you see down the well from above
+  water = new T.Mesh(flat(corners(8, PIT.hole), null, 0, 0.7), new T.MeshBasicMaterial({ map: ripple, transparent: true, opacity: 0.8, side: T.DoubleSide, depthWrite: false })); water.position.y = PIT.level; forest.add(water);
+  murk = new T.Mesh(flat(corners(8, PIT.hole), null, PIT.roof, 1), new T.MeshBasicMaterial({ color: '#0f4650' })); forest.add(murk); // what you see down the well from above
 }
 const sky = new T.Mesh(new T.SphereGeometry(150, 12, 8), new T.MeshBasicMaterial({ fog: false, side: T.BackSide, depthWrite: false, map: texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#5f9ec4'); k.addColorStop(0.46, SKY); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }) }));
-sky.renderOrder = -1; sc.add(sky);
+sky.renderOrder = -1; forest.add(sky);
+
+const shop = await drawShop(); sc.add(shop.porch, shop.rooms);
 
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
 const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
@@ -171,7 +176,7 @@ const note = sprite(true), micTag = sprite(true); let sayT = 0; note.visible = m
 function say(t) { sayT = 1.5 + t.split(' ').length / 2.3; sign($('say'), t); $('say').hidden = VR.on; label(note, t, 0.07); }
 
 /* ---------- me ---------- */
-const P = new Player(new World(shapes, PIT)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false };
+const P = new Player(new Land(PIT)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false };
 const spot = () => ({ p: V(), q: Q(), curl: [0, 0, 0], want: [0, 0, 0] });
 const hands = [0, 1].map(() => ({ ...spot(), rq: Q(), src: null, hit: false }));
 const me = new Howler(sc), keys = {}; let pitch = 0, playing = false, started = false, third = false;
@@ -219,7 +224,7 @@ function vr(dt, fr) {
 function move(dt, fr) {
   if (VR.on) { if (fr) vr(dt, fr); } else flat(dt);
   // off the map or somehow lost: back to the clearing
-  if (!(Math.hypot(HD.x, HD.z) < EDGE + 9 && HD.y > (P.world.open(HD) ? PIT.floor : 0) - 1 && HD.y < 80)) P.spawn(SPAWN, P.yaw);
+  if (!(where(HD).shop || Math.hypot(HD.x, HD.z) < EDGE + 9 && HD.y > (P.world.open(HD) ? PIT.floor : 0) - 1 && HD.y < 80)) P.spawn(SPAWN, P.yaw);
   hands.forEach((h, i) => {
     h.p.copy(P.hands[i]); h.q.copy(P.q).multiply(h.rq); h.curl.forEach((c, n) => { h.curl[n] = T.MathUtils.damp(c, h.want[n], 16, dt); });
     if (P.touching[i] && !h.hit && started) { const v = P.avg.length(); thud(Math.min(0.5, 0.08 + v * 0.07)); buzz(h, Math.min(1, 0.2 + v * 0.1), 30); } h.hit = P.touching[i];
@@ -349,11 +354,13 @@ function frame(dt, fr) {
   move(dt, fr); net(dt); voice(dt); sky.position.copy(HD);
   const under = P.world.depth(HD) > 0, t = performance.now() / 1000; cave.visible = under; twigSkin.visible = murk.visible = !under; sc.fog.near = under ? 0 : 14; sc.fog.far = under ? 30 : 75;
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
+  const at = where(HD); shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t);
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   note.visible = VR.on && sayT > 0; micTag.visible = VR.on;
   if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; }
   ren.render(sc, view);
 }
+ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
 window.howlerGame = { P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>

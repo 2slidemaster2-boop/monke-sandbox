@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
+import { Land, shop, where, PLACE, TURN } from './shop.js?v=1'; // also cuts the doorway into the cliff
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
@@ -58,7 +59,7 @@ near(own[0].r, 0.2, 1e-9, 'thickness'); near(own.at(-1).r, 0, 1e-9, 'sharp tip')
 near(half.r / (0.2 * 0.92 ** 4 * 1.09), (1 - 0.5 ** (1 / 2.37)) ** 0.69, 0.03, 'half way down the spike'); assert.ok(own.some(o => Math.abs(whole - o.s - 2) < 1e-6), 'spike start');
 
 // every branch: rooted in a trunk, 2 to 5 pieces with real bends, no two alike, ending up, straight or down, solid where it is drawn, through nothing else
-const world = new World(shapes, PIT), twigs = shapes.filter(s => s.look === 'twig'), trunks = shapes.filter(s => s.look === 'bark'), counts = {}, ends = {}, looks = new Set(); let gentlest = 180, sharpest = 0, bendHead = 1, bendHand = 1, shots = 0, drawnOff = 0, gap = 9; const reaches = [];
+const world = new Land(PIT), twigs = shapes.filter(s => s.look === 'twig'), trunks = shapes.filter(s => s.look === 'bark'), counts = {}, ends = {}, looks = new Set(); let gentlest = 180, sharpest = 0, bendHead = 1, bendHand = 1, shots = 0, drawnOff = 0, gap = 9; const reaches = [];
 for (const { path, end, rings, solid, forks } of branches) {
   const legs = path.slice(1).map((q, i) => q.clone().sub(path[i])), rise = Math.asin(legs.at(-1).y / legs.at(-1).length()), root = trunks.find(s => s.b.y > 6 && distance(s, path[0], n) < 0); reaches.push(path.at(-1).distanceTo(path[0].clone().addScaledVector(legs[0].clone().normalize(), root.r))); counts[legs.length] = (counts[legs.length] || 0) + 1; ends[end] = (ends[end] || 0) + 1;
   looks.add(legs.map(l => l.length().toFixed(2) + (l.y / l.length()).toFixed(2)).join()); assert.ok(trunks.some(s => distance(s, path[0], n) < 0), 'loose branch');
@@ -168,6 +169,35 @@ for (let round = 0; round < 60; round++) {
 }
 console.log({ slow, quick, climb: climb.at(-1), deepHead, deepHand, far, high, shapes: shapes.length, shots, bendHead, bendHand, hung: hung + ' of ' + tried, climbed: climbed + ' of ' + slim.length });
 assert.ok(deepHead > 0.05, 'head tunnelled'); assert.ok(deepHand > 0, 'hand tunnelled');
+// the shop: every spot a head can get to, starting in the doorway. Loose grid, head ball only, so it finds more ways than a player has
+const inShop = (x, y, z) => V(x, y, z).applyQuaternion(TURN).add(PLACE), local = p => p.clone().sub(PLACE).applyQuaternion(TURN.clone().invert()), STEP = 0.1, seen = new Set(), todo = [[65, 5, 66]], forest = shapes.filter(s => s.look !== 'hill' && s.p.distanceTo(PLACE) < s.reach + 20);
+while (todo.length) {
+  const [i, j, k] = todo.pop(), key = i + ',' + j + ',' + k; if (seen.has(key) || j < 1 || k > 66) continue; // 6.6: back in the doorway
+  const at = inShop(i * STEP, j * STEP, k * STEP); if (shop.some(s => s.p.distanceToSquared(at) < (s.reach + 0.14) ** 2 && distance(s, at, n) < 0.14)) continue;
+  seen.add(key); assert.ok(i > -40 && i < 80 && j < 28 && k > -120, 'way out of the shop at ' + key); assert.ok(k > -104 || i > 50, 'past the boards at ' + key); if (!(seen.size % 20)) assert.ok(forest.every(s => distance(s, at, n) > 0), 'forest pokes into the shop at ' + key);
+  todo.push([i + 1, j, k], [i - 1, j, k], [i, j + 1, k], [i, j - 1, k], [i, j, k + 1], [i, j, k - 1]);
+}
+for (const [what, key] of Object.entries({ corridor: '65,5,40', corner: '60,5,20', 'wood room': '0,5,0', 'metal room': '10,5,-70', 'hidden nook': '60,5,-112' })) assert.ok(seen.has(key), 'cannot reach the ' + what);
+// a whole player, pulled along by the hands: in through the doorway, round the corner, through both rooms, and out again
+const TOUR = [[6.5, 4], [6.4, 2.1], [3, 2], [0, 1], [0, -5], [5, -6.5]], start = inShop(6.5, 0.5, 9); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(start); run(p, 30);
+for (const [x, z] of [...TOUR, ...TOUR.slice(0, -1).reverse(), [6.5, 9]]) {
+  const goal = inShop(x, 0, z); let pulls = 0;
+  for (; Math.hypot(goal.x - p.head.x, goal.z - p.head.z) > 0.4; pulls++) {
+    assert.ok(pulls < 40, `stuck on the way to ${x}, ${z} at ${local(p.head).toArray()}`); p.setYaw(Math.atan2(p.head.x - goal.x, p.head.z - goal.z)); p.spawn(p.head.clone(), p.yaw);
+    run(p, 10, q => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 1 - 0.55 * q, -0.3))); run(p, 20, q => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 0.45, -0.3 + 0.6 * q))); rest(p); run(p, 15);
+  }
+}
+// flailing inside never goes through a wall
+let shopHead = 1, shopHand = 1, visits = 0;
+for (let round = 0; round < 40; round++) {
+  p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(...[[6.5, 1, 4], [0, 1.5, 0], [0, 1.5, -5], [6, 1, -11.1]][round % 4])); const to = [V(), V()];
+  run(p, 500, (k, i) => {
+    if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.add(dir().multiplyScalar(25));
+    if (!i || !where(p.lastHead).shop) return; visits++; for (const s of shop) { shopHead = Math.min(shopHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { shopHand = Math.min(shopHand, distance(s, h, n)); }); }
+  });
+  const at = local(p.head); if (round % 4) assert.ok(where(p.head).shop || at.z > 5 && at.y < 20, 'left the shop ' + at.toArray());
+}
+console.log({ shopSpots: seen.size, visits, shopHead, shopHand }); assert.ok(shopHead > 0.05 && shopHand > 0, 'tunnelled in the shop');
 // a WebXR orientation is not a three Quaternion: multiplying by it gives NaN, which hid the whole avatar in VR
 assert.doesNotMatch(readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /ultiply\([^()]*\.transform\.orientation/, 'copy the orientation into a Quaternion first');
 console.log('movement ok');
