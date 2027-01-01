@@ -2,10 +2,10 @@
    code can write to, so they are never trusted: only the words in VERBS do anything, and text is only ever painted on a canvas.
    Nothing is sent or received until the player slaps the orange orb near the start. */
 import * as T from '../cubes/three.module.min.js';
-import { Player, ball, box, capsule, distance } from './loco.js';
-import { shapes, PIT } from './forest.js';
-import { Land, where } from './shop.js?v=3';
-import { slapped } from './hats.js?v=3';
+import { Player, ball, box, capsule, distance } from './loco.js?v=2';
+import { shapes, PIT } from './forest.js?v=2';
+import { Land, where } from './shop.js?v=4';
+import { slapped } from './hats.js?v=4';
 import { Ears } from './ears.js?v=1';
 import { Voice } from './voice.js?v=1';
 

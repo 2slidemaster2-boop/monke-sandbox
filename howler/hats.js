@@ -31,8 +31,8 @@ export const HATS = [
   { name: 'viking-helmet', price: 400, parts: [dome('#98a2a9', 0.14, 0.09, 0.14), drum('#c79a3a', 0.146, 0.146, 0.072, 0.034), ink(new T.BoxGeometry(0.026, 0.14, 0.29).translate(0, 0.155, 0), '#c79a3a'), ...[1, -1].flatMap(s => [ink(new T.CylinderGeometry(0.028, 0.038, 0.09, 8).rotateZ(-s * 1.25).translate(s * 0.165, 0.145, 0), '#e9dfc6'), ink(new T.ConeGeometry(0.03, 0.13, 8).rotateZ(-s * 0.3).translate(s * 0.218, 0.215, 0), '#e9dfc6')])] },
 ].map(({ name, price, parts }) => ({ name, price, geo: merge(parts) }));
 export const isHat = i => Number.isInteger(i) && i >= 0 && i < HATS.length;
-export const MENU = 'basic-mod-menu', GOODS = [...HATS.keys(), MENU]; // what is for sale, in the order of the buttons in shop.js
-const sold = i => i === MENU || isHat(i); export const price = i => i === MENU ? 500 : HATS[i].price;
+export const MENU = 'basic-mod-menu', ARMS = 'long-arms', GOODS = [...HATS.keys(), MENU, ARMS]; // what is for sale, in the order of the buttons in shop.js
+const extra = { [MENU]: 500, [ARMS]: 150 }, sold = i => i === MENU || i === ARMS || isHat(i); export const price = i => isHat(i) ? HATS[i].price : extra[i];
 
 // which button this hand just slapped, or -1. gaps: how far it is from every button. It has to leave one before it can press it again
 export function slapped(held, hand, gaps) {
@@ -41,20 +41,20 @@ export function slapped(held, hand, gaps) {
 }
 
 const RICH = 9999999, LOCK = 1, FADE = 5, whole = n => Number.isInteger(n) && Math.abs(n) <= RICH; // everyone is rich until coins can be earned; LOCK and FADE in seconds
-export const LINES = 9; // what fits on the screen
+export const LINES = 10; // what fits on the screen
 export class Wallet {
   constructor(text, save = () => {}) { // text: what save() was given last time, or anything at all
     let o; try { o = JSON.parse(text); } catch (e) { } o = o && typeof o === 'object' ? o : {};
     this.coins = whole(o.coins) && o.coins >= 0 ? o.coins : RICH;
-    this.owned = new Set(Array.isArray(o.owned) ? o.owned.filter(sold) : []); this.worn = isHat(o.worn) && this.owned.has(o.worn) ? o.worn : -1;
+    this.owned = new Set(Array.isArray(o.owned) ? o.owned.filter(sold) : []); this.worn = isHat(o.worn) && this.owned.has(o.worn) ? o.worn : -1; this.arms = o.arms === true && this.owned.has(ARMS); // long arms switched on
     this.log = Array.isArray(o.log) ? o.log.filter(l => Array.isArray(l) && (sold(l[0]) || l[0] === 'start') && whole(l[1])).slice(0, LINES) : []; // [what, coins], newest first
     if (!this.log.length) this.log.push(['start', this.coins]);
-    this.save = () => save(JSON.stringify({ coins: this.coins, owned: [...this.owned], worn: this.worn, log: this.log })); this.asked = {}; this.held = [-1, -1];
+    this.save = () => save(JSON.stringify({ coins: this.coins, owned: [...this.owned], worn: this.worn, arms: this.arms, log: this.log })); this.asked = {}; this.held = [-1, -1];
   }
   sure(i, t) { return t - this.asked[i] < FADE; }
-  says(i, t) { return this.owned.has(i) ? i === MENU ? 'owned' : this.worn === i ? 'take-off' : 'wear' : this.sure(i, t) ? 'are-you-sure' : 'price'; }
+  says(i, t) { return this.owned.has(i) ? !isHat(i) ? 'owned' : this.worn === i ? 'take-off' : 'wear' : i === ARMS && !this.owned.has(MENU) ? 'needs-mod-menu' : this.sure(i, t) ? 'are-you-sure' : 'price'; }
   press(i, t) { // true when something changed for good
-    if (i === MENU && this.owned.has(i)) return false;
+    if (['owned', 'needs-mod-menu'].includes(this.says(i, t))) return false;
     if (this.owned.has(i)) this.worn = this.worn === i ? -1 : i;
     else if (!this.sure(i, t)) { this.asked[i] = t; return false; }
     else if (t - this.asked[i] < LOCK) return false;
@@ -64,6 +64,7 @@ export class Wallet {
     }
     this.save(); return true;
   }
+  flip() { if (!this.owned.has(ARMS)) return false; this.arms = !this.arms; this.save(); return true; } // from the mod menu
   touch(hand, gaps, t) {
     const i = slapped(this.held, hand, gaps); return i >= 0 && this.press(GOODS[i], t);
   }

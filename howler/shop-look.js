@@ -1,10 +1,10 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=3';
-import { HATS, GOODS, LINES, price, INK, ink, merge } from './hats.js?v=3';
-import { PLANKS, TALL, THICK } from './menu.js?v=1';
-import { headShape } from './howler.js?v=8';
+import { pieces, PLACE, TURN } from './shop.js?v=4';
+import { HATS, GOODS, LINES, price, INK, ink, merge } from './hats.js?v=4';
+import { PLANKS, TALL, THICK } from './menu.js?v=2';
+import { headShape } from './howler.js?v=9';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
@@ -26,7 +26,7 @@ const GLOW = new T.MeshBasicMaterial({ vertexColors: true });
 const DARK = '#17201c', LIST = '#26332d', WORDS = { // name: [letters, behind them, picture if it is not the name]
   'posh-shop': ['#39ff14', DARK], 'howl-coins': ['#ffd36b', DARK], cosmetics: ['#f1ead9', DARK], mods: ['#f1ead9', DARK], 'mod-menus': ['#f1ead9', DARK], 'coming-soon': ['#b9c9b4', DARK],
   price: ['#ffffff', '#2c8a3d', 'digits'], 'are-you-sure': ['#ffffff', '#d42a22'], wear: ['#ffffff', '#2d6fb5'], 'take-off': ['#ffffff', '#59656b'], owned: ['#ffffff', '#59656b'],
-  'menu-title': ['#ffd36b', '#2b1c10', 'basic-mod-menu'], empty: ['#a08c6c', '#2b1c10'], 'basic-mod-menu': ['#f1ead9', LIST],
+  'menu-title': ['#ffd36b', '#2b1c10', 'basic-mod-menu'], bar: ['#ffffff', '#08090a', 'long-arms'], on: ['#ffffff', '#2c8a3d'], off: ['#ffffff', '#59656b'], 'long-arms': ['#f1ead9', LIST], 'needs-mod-menu': ['#ffffff', '#59656b'], empty: ['#a08c6c', '#2b1c10'], 'basic-mod-menu': ['#f1ead9', LIST],
   balance: ['#ff9a2e', DARK, 'digits'], plus: ['#4fe06a', LIST, 'digits'], minus: ['#ff5a4d', LIST, 'digits'], 'starting-coins': ['#f1ead9', LIST], ...Object.fromEntries(HATS.map(h => [h.name, ['#f1ead9', LIST]])),
 };
 async function words() {
@@ -77,6 +77,9 @@ export async function drawShop(wallet) {
     if (i) { const z = (i % 2 ? 1 : -1) * THICK / 2, hinge = new T.Group(); hinge.position.set(0, -TALL / 2, z); one.position.set(0, -TALL / 2, -z); hinge.add(one); above.add(hinge); mine.hinges.push(hinge); }
     return one;
   }, null);
+  // long arms: a black bar that says so, in the shop and as the first place in the menu, there with its state
+  const bar = new T.Mesh(merge([plain(new T.BoxGeometry(0.62, 0.11, 0.11), 'bar'), ...[0, Math.PI].map(a => write('bar', 0.06, 0, 0, 0.057).rotateY(a))]), text); bar.position.set(-2.75, 1.15, -4.25); rooms.add(bar);
+  mine.places = [designs[1], ...['off', 'on'].map(state => merge([plain(new T.BoxGeometry(0.44, 0.08, 0.03), 'bar'), write('bar', 0.034, -0.065, 0, 0.0165), plain(new T.BoxGeometry(0.11, 0.058, 0.012).translate(0.15, 0, 0.0165), state), write(state, 0.03, 0.15, 0, 0.024)]))]; // empty, off, on
   // mod menus on show above the stumps: a board with a coloured edge and rows of buttons, the same on both sides
   const menus = pieces.filter(o => o.kind === 'stump').map((o, i) => {
     if (!i) { wood.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(wood); return wood; }
@@ -92,10 +95,10 @@ export async function drawShop(wallet) {
       ...wallet.log.flatMap(([what, coins], i) => { const y = 0.71 - (i + 0.5) * 1.66 / LINES; return [write(what === 'start' ? 'starting-coins' : HATS[what] ? HATS[what].name : what, 0.12, -2.35, y, 0.008, 0, 1), ...number(coins < 0 ? 'minus' : 'plus', (coins < 0 ? '' : '+') + coins, 0.12, 2.35, y, 0.008, 1)]; })];
     for (const o of screen) o.rotateY(Math.PI).translate(0, 1.45, 2.945);
     live.geometry.dispose(); live.geometry = merge([...screen, ...spots.flatMap((o, i) => {
-      const face = says[i] === 'price' ? number('price', price(GOODS[i]), 0.13) : [write(says[i], says[i] === 'are-you-sure' ? 0.042 : 0.08)];
+      const face = says[i] === 'price' ? number('price', price(GOODS[i]), 0.13) : [write(says[i], ({ 'are-you-sure': 0.042, 'needs-mod-menu': 0.04 })[says[i]] || 0.08)];
       return [plain(new T.BoxGeometry(...o.size), says[i]), ...face.map(g => g.translate(0, 0, o.size.z / 2 + 0.003))].map(g => g.applyMatrix4(m.compose(o.p, o.q, ONE)));
     })]);
   }
-  return { porch, rooms, menu: mine, update(t) { sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }); } };
+  return { porch, rooms, menu: mine, update(t) { sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }), bar.rotation.y = t * 0.8, bar.position.y = 1.15 + Math.sin(t * 1.6) * 0.04; } };
 }
 const ONE = new T.Vector3(1, 1, 1), SWAY = new T.Quaternion(), FRONT = new T.Vector3(0, 0, 1);

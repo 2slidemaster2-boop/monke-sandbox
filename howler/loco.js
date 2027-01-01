@@ -29,6 +29,7 @@ export const TUNE = {
   handR: 0.05, slide: 0.03, precision: 0.995,  // all of the above are the prefab's values
   headR: 0.15, bodyR: 0.15, bodyDrop: 0.34,    // body capsule bottom sits 0.49 m under the eyes, as in the prefab
   gravity: 9.8, friction: 0.6,                 // Unity's defaults
+  shoulder: 0.3, grow: 1.6,                    // long arms, not part of the original: they stretch away from this far under the eyes, by this much a second
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ID = new Quaternion();
@@ -138,6 +139,7 @@ export class Player {
     this.headL = V(); this.handL = [V(), V()];                     // tracked positions inside the rig, [left, right]
     this.vel = V(); this.head = V(); this.lastHead = V(); this.hands = [V(), V()];
     this.touching = [false, false]; this.grounded = false; this.wet = 0; this.arms = [V(), V()];
+    this.reach = 1; this.long = [1, 1]; // how long the arms should be, and how long each is by now
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
   toWorld(l, out = V()) { return out.copy(l).applyQuaternion(this.q).add(this.pos); }
@@ -147,7 +149,7 @@ export class Player {
   spawn(p, yaw = 0) {
     this.setYaw(yaw); this.pos.set(0, 0, 0); this.pos.subVectors(p, this.toWorld(this.headL));
     this.head.copy(p); this.lastHead.copy(p); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0);
-    this.arms.forEach((a, i) => a.copy(this.handL[i]).sub(this.headL)); this.avg.set(0, 0, 0); this.past.forEach(v => v.set(0, 0, 0)); this.resetHands();
+    this.arms.forEach((a, i) => a.copy(this.arm(i))); this.avg.set(0, 0, 0); this.past.forEach(v => v.set(0, 0, 0)); this.resetHands();
   }
   // Player.Turn, but for snap turns: the rig swinging round the head is not counted as speed, and hands let go
   turn(a) {
@@ -156,10 +158,20 @@ export class Player {
     for (const v of [this.vel, this.avg, ...this.past]) v.applyQuaternion(q);
     this.resetHands();
   }
+  // from the head to the hand inside the rig. The shoulder is one point under the head, so looking around never moves a planted hand
+  arm(i) { const a = this.handL[i].clone().sub(this.headL), k = this.long[i]; if (k !== 1) { a.y += TUNE.shoulder; a.multiplyScalar(k).y -= TUNE.shoulder; } return a; }
   // CurrentLeftHandPosition / CurrentRightHandPosition
-  hand(i) { return this.toWorld(this.handL[i]).sub(this.head).clampLength(0, TUNE.maxArm).add(this.head); }
+  hand(i) { return this.arm(i).applyQuaternion(this.q).clampLength(0, TUNE.maxArm * this.long[i]).add(this.head); }
+  // an arm only changes length while its hand is free and nothing is in the way, so that never pushes the body
+  stretch(dt) {
+    for (const i of [0, 1]) {
+      const was = this.long[i], k = TUNE.grow * dt; if (was === this.reach || this.touching[i]) continue;
+      const arm = this.arm(i); this.long[i] += Math.min(k, Math.max(-k, this.reach - was)); const d = this.hand(i).sub(this.hands[i]), far = d.length() + 0.02;
+      if (this.world.cast(this.hands[i], TUNE.handR, d, far) || this.world.cast(this.hands[i], 0, d, far + TUNE.handR)) this.long[i] = was; else this.arms[i].add(this.arm(i)).sub(arm); // nor does it count as a stroke under water
+    }
+  }
 
-  step(dt) { this.world.focus(this.toWorld(this.headL, this.head)); this.physics(dt); this.update(dt); }
+  step(dt) { this.world.focus(this.toWorld(this.headL, this.head)); this.stretch(dt); this.physics(dt); this.update(dt); }
 
   /* What Unity's rigidbody does between updates: gravity, then head ball and body capsule against the world */
   physics(dt) {
@@ -172,7 +184,7 @@ export class Player {
   swim(dt) {
     const T = TUNE, tall = T.headR + T.bodyDrop + T.bodyR; this.wet = Math.min(1, this.world.depth(V().copy(this.head).setY(this.head.y - T.bodyDrop - T.bodyR)) / tall);
     for (const i of [0, 1]) {
-      const arm = this.handL[i].clone().sub(this.headL), u = arm.clone().sub(this.arms[i]).divideScalar(dt); this.arms[i].copy(arm);
+      const arm = this.arm(i), u = arm.clone().sub(this.arms[i]).divideScalar(dt); this.arms[i].copy(arm);
       if (!this.wet || this.touching[i] || !this.world.depth(this.hands[i])) continue;
       const out = arm.normalize(), reach = u.dot(out); if (reach > 0) u.addScaledVector(out, (T.slice - 1) * reach);
       u.clampLength(0, 4); this.vel.addScaledVector(u.applyQuaternion(this.q), -T.paddle * u.length() * dt);

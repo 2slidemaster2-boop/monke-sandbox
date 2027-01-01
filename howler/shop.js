@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js';
-import { shapes } from './forest.js';
+import { World, box } from './loco.js?v=2';
+import { shapes } from './forest.js?v=2';
 import design from './shop-design.js?v=1';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
@@ -20,7 +20,8 @@ const EXTRA = [
   ['wall', 5.15, 1.15, -11.125, 2.5, 0.22, 0.06, 90, 0, 62, 'wood'],
   ...[[-2.25, 90, [-2, -1, 0, 1]], [2.75, -90, [-2.5, -1.25, 0]]].flatMap(([x, turn, spots]) => spots.flatMap(z => [['head', x, 1, z, 0.34, 0.62, 0.34, turn, 0, 0], ['button', x + 0.465 * Math.sign(turn), 0.66, z, 0.62, 0.2, 0.1, turn, 0, 0]])), // one for each of HATS in hats.js
   ['button', 2.35, 0.95, -8.91, 0.62, 0.2, 0.1, 0, 0, 0], // for the mod menu on the first stump, low enough for short arms on the floor
-  ...[-4.25, -5.25, -6.25, -7.25, -8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
+  ['button', -2.16, 0.42, -4.25, 0.62, 0.2, 0.1, 90, 0, 0], // for the long arms, whose bar floats above the first stand. In front of the ledge, or hands would catch on it
+  ...[-5.25, -6.25, -7.25, -8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
 ];
 export const pieces = [...design.pieces, ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin]) => ({
   kind, skin, size: V(w, h, d), p: V(x, y + h / 2, z), q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
