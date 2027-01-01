@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=2';
-import { shapes } from './forest.js?v=2';
+import { World, box } from './loco.js?v=3';
+import { shapes, EDGE } from './forest.js?v=3';
 import design from './shop-design.js?v=1';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
@@ -20,8 +20,8 @@ const EXTRA = [
   ['wall', 5.15, 1.15, -11.125, 2.5, 0.22, 0.06, 90, 0, 62, 'wood'],
   ...[[-2.25, 90, [-2, -1, 0, 1]], [2.75, -90, [-2.5, -1.25, 0]]].flatMap(([x, turn, spots]) => spots.flatMap(z => [['head', x, 1, z, 0.34, 0.62, 0.34, turn, 0, 0], ['button', x + 0.465 * Math.sign(turn), 0.66, z, 0.62, 0.2, 0.1, turn, 0, 0]])), // one for each of HATS in hats.js
   ['button', 2.35, 0.95, -8.91, 0.62, 0.2, 0.1, 0, 0, 0], // for the mod menu on the first stump, low enough for short arms on the floor
-  ['button', -2.16, 0.42, -4.25, 0.62, 0.2, 0.1, 90, 0, 0], // for the long arms, whose bar floats above the first stand. In front of the ledge, or hands would catch on it
-  ...[-5.25, -6.25, -7.25, -8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
+  ...[-4.25, -5.25, -6.25, -7.25].map(z => ['button', -2.16, 0.42, z, 0.62, 0.2, 0.1, 90, 0, 0]), // one for each of MODS in hats.js, whose bars float above the stands. In front of the ledge, or hands would catch on it
+  ...[-8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
 ];
 export const pieces = [...design.pieces, ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin]) => ({
   kind, skin, size: V(w, h, d), p: V(x, y + h / 2, z), q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
@@ -44,6 +44,10 @@ export const HOLE = [[-4.25, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5]].m
 export function where(p) {
   const { x, y, z } = toShop(p), inside = x > -4.25 && x < 8.5 && y > -1 && y < 3 && z > -12.5 && z < 5.6;
   return { shop: inside, forest: !inside || x > 4.2 && z > 0.5 };
+}
+export function fence(p, v) { // flying speed v at p, without what would leave the map over the cliffs
+  const r = Math.hypot(p.x, p.z), out = V(p.x / r, 0, p.z / r), k = v.dot(out); if (p.y > 4 && r > EDGE - 1.5 && k > 0) v.addScaledVector(out, -k); // lower down the cliffs are in the way, and the shop is in one
+  if (p.y > 30) v.y = Math.min(0, v.y); return v;
 }
 export class Land extends World {
   constructor(pit) { super(shapes, pit); this.all = [...shapes, ...shop]; }

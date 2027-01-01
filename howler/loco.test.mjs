@@ -1,15 +1,16 @@
 // Self-check for the movement math: node howler/loco.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Vector3 } from '../cubes/three.module.min.js';
-import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=2';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=2';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=4'; // also cuts the doorway into the cliff
-import { parse, Orders, Line } from './buddy.js?v=5';
-import { advance, MARKS, PLANKS } from './menu.js?v=2';
+import { Vector3, Camera } from '../cubes/three.module.min.js';
+import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js?v=3';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js?v=3';
+import { Land, shop, where, fence, buttons, PLACE, TURN } from './shop.js?v=5'; // also cuts the doorway into the cliff
+import { parse, Orders, Line } from './buddy.js?v=6';
+import { advance, MARKS, PLANKS } from './menu.js?v=3';
+import { behind } from './mirror.js?v=1';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
-import { HATS, GOODS, MENU, ARMS, LINES, Wallet, isHat } from './hats.js?v=4';
+import { HATS, GOODS, MENU, MODS, price, LINES, Wallet, isHat, slapped } from './hats.js?v=5';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
@@ -43,6 +44,24 @@ for (const walls of [[], [box(V(0, 1, -0.7), V(2, 2, 0.1)), box(V(0, 1, 0.7), V(
   for (const reach of [1.8, 1, 1.8]) { p.reach = reach; run(p, 60, () => { moved = Math.max(moved, p.head.distanceTo(at)); fast = Math.max(fast, p.vel.length()); }); } assert.ok(moved < 0.03 && fast < 0.3, `switching at ${y} ${z} moved ${moved} at ${fast}`);
 }
 p = make(); p.reach = 1.8; p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, 1, -0.3)); run(p, 60); { run(p, 30, k => p.handL.forEach(h => h.setY(1 - 0.41 * k))); const from = p.head.z; run(p, 30, k => p.handL.forEach(h => h.setZ(-0.3 + 0.5 * k))); near(p.head.z, from - 0.9, 0.1, 'a pull goes 1.8 times as far'); }
+
+// flying: goes where it is told, stops at walls, and letting go is just falling, even with both hands dragged into a wall
+p = make([box(V(0, 5, -4), V(5, 9, 0.2))]); run(p, 20); p.fly = V(0, 4, -4); run(p, 36); assert.ok(p.vel.distanceTo(p.fly) < 0.6 && p.head.y > 1.3, 'flies'); p.fly = V(0, 1, -6);
+run(p, 150, () => p.handL.forEach((h, i) => h.set(i ? 0.3 : -0.3, 0.9, -0.8))); near(p.head.z, -3.65, 0.01, 'stopped by the wall'); p.fly = null; { let fast = 0, out = -9; const v = p.vel.length(), y = p.head.y; run(p, 40, k => { fast = Math.max(fast, Math.hypot(p.vel.x, p.vel.z), p.vel.y); out = Math.max(out, p.head.z); }); assert.ok(fast <= v + 0.01 && out < -3.5 && p.head.y < y - 0.5, `let go at ${v}: ${fast} ${out}`); }
+rest(p); run(p, 300); near(p.head.y, 0.49, 0.01, 'and lands'); assert.ok(p.loose.every(l => !l), 'hands work again');
+for (let k = 0; k < 12; k++) { const a = k * 0.52; p = make([], V(Math.cos(a) * 38, 6, Math.sin(a) * 38)); for (let i = 0; i < 400; i++) { p.fly = fence(p.head, V(Math.cos(a) * 4, 4, Math.sin(a) * 4)); p.step(dt); } assert.ok(Math.hypot(p.head.x, p.head.z) < 45 && p.head.y < 32, 'flew off the map'); }
+
+// sticky hands hold on a bare wall, a little off it too, climb it hand over hand, and let go when pulled off
+const wall = () => { p = make([box(V(0, 10, -0.7), V(3, 11, 0.1))]); run(p, 20); }, reachOut = (i, y, z) => p.handL[i].set(i ? 0.2 : -0.2, y, z);
+const hang = sticky => { wall(); p.sticky = sticky; p.spawn(V(0, 3, 0)); run(p, 12, k => reachOut(1, 1.2, -0.7 * k)); run(p, 20); const y = p.head.y; run(p, 10, k => reachOut(1, 1.2, -0.7 + 0.07 * k)); run(p, 144); return y - p.head.y; };
+assert.ok(hang(false) > 1, 'an ordinary hand slips off'); near(hang(true), 0, 0.02, 'a sticky one holds'); { const y = p.head.y, v = p.hands[1].clone(); near(p.hands[1].distanceTo(v), 0, 1e-9, 'no sliding'); run(p, 6, k => reachOut(1, 1.2, -0.63 + 0.3 * k)); run(p, 20); assert.ok(p.head.y < y - 0.2, 'lets go'); }
+wall(); p.sticky = true; run(p, 10, k => reachOut(1, 1.3, -0.65 * k)); for (let c = 0; c < 12; c++) { const i = c % 2, o = 1 - i; run(p, 24, k => { reachOut(o, 1.3 - 0.6 * k, -0.68); reachOut(i, 0.7 + 0.6 * k, -0.35); }); run(p, 8, k => reachOut(i, 1.3, -0.35 - 0.37 * k)); } assert.ok(p.head.y > 5, 'climbs a wall ' + p.head.y);
+
+// platforms: never move the body by appearing or going, even through it, carry a hand and a body, one per hand
+p = make([], V(0, 3, 0)); run(p, 5, () => reachOut(0, 0.7, 0)); { const q = make([], V(0, 3, 0)); run(q, 5, () => q.handL[0].set(-0.2, 0.7, 0)); p.slab(0, p.hands[0]); assert.ok(p.slabs[0].soft); p.slab(0, p.hands[0]); assert.equal(p.world.extra.length, 1);
+  p.handL.forEach((h, i) => h.set(i ? 0.7 : -0.7, 1.2, 0)); q.handL.forEach((h, i) => h.copy(p.handL[i])); run(p, 20); run(q, 20); near(p.head.distanceTo(q.head), 0, 1e-6, 'falls through its own new platform'); }
+p = make([], V(0, 3, 0)); run(p, 1); p.slab(1, p.head.clone().setY(p.head.y - 0.44)); const stood = p.head.y; run(p, 100); near(p.head.y, stood, 0.01, 'stands on one'); assert.ok(p.grounded); p.slab(1, null); run(p, 100); assert.ok(p.head.y < stood - 2 && !p.world.extra.length, 'gone again');
+p = make([], V(0, 3, 0)); run(p, 10, () => reachOut(0, 0.6, -0.4)); p.slab(0, p.hands[0]); { const y = p.slabs[0].p.y; run(p, 40, k => reachOut(0, 0.7 - 0.35 * k, -0.4)); assert.ok(p.touching[0] && p.hands[0].y > y && p.head.y > y + 0.5, 'a hand pushes off it'); }
 
 // a planted hand stays put and the body goes the other way
 p = make(); run(p, 20); const reach = (z, y = 0.45) => p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, y, z));
@@ -143,6 +162,11 @@ for (const s of shapes.filter(s => ['rock', 'caverock', 'bark', 'pillar'].includ
   if (s.look === 'caverock') assert.ok(Math.abs(s.p.y - PIT.floor) < s.r * 0.5, 'rock off the cave floor');
 }
 
+// all the other mods at once, switched on and off at random moments
+function mess(round, i) {
+  p.sticky = round % 3 === 1 && i % 150 > 40; if (i % 60 === 0) p.fly = round % 4 === 2 && i % 120 ? dir().multiplyScalar(6) : null; if (!i) p.world.extra = [];
+  if (round % 3 === 2 && i % 25 === 0) { const k = i / 25 % 2; p.slab(k, p.slabs[k] ? null : p.hands[k]); }
+}
 // the well: float at the surface, paddle, dive, climb out
 const swimmer = (x, y, z) => { p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(V(PIT.x + x, y, PIT.z + z)); return p; }, arms = (x, y, z) => p.handL.forEach((h, i) => h.set((i ? 1 : -1) * x, 1 + y, z));
 swimmer(0, 1.4, 0); run(p, 1500); const float = p.head.y - PIT.level; assert.ok(float > 0.05 && float < 0.3 && p.vel.length() < 0.1, 'floats with the eyes out ' + float);
@@ -161,6 +185,7 @@ for (let round = 0; round < 40; round++) {
   let a, r, y; do { a = rnd(0, 6.28); r = rnd(0, 14); y = rnd(-13, -4); } while (earth.some(s => distance(s, V(PIT.x + Math.cos(a) * r, y, PIT.z + Math.sin(a) * r), n) < 0.3)); swimmer(Math.cos(a) * r, y, Math.sin(a) * r); const to = [V(), V()];
   run(p, 500, (k, i) => {
     if (round % 8 > 3 && i % 90 === 0) p.reach = p.reach > 1 ? 1 : 1.8; // long arms too, switched in the middle of it
+    mess(round, i);
     if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.add(dir().multiplyScalar(25));
     for (const at of [p.lastHead, ...p.hands]) deepCave = Math.min(deepCave, ...earth.map(s => distance(s, at, n)));
     assert.ok(p.head.y > PIT.floor && (p.head.y > PIT.roof || Math.hypot(p.head.x - PIT.x, p.head.z - PIT.z) < PIT.wide * 1.04), 'left the cave');
@@ -178,8 +203,8 @@ for (let round = 0; round < 60; round++) {
   run(p, 700, (k, i) => {
     if (i % 9 === 0) { to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); lean.copy(dir()).multiplyScalar(rnd(0, 0.05)); }
     p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); p.headL.add(lean); if (i % 200 === 199) p.turn(Math.PI / 4);
-    if (i % 50 === 0) p.vel.add(dir().multiplyScalar(12)); if (round % 2 && i % 90 === 0) p.reach = p.reach > 1 ? 1 : 1.8;
-    if (i) { for (const s of world.open(p.lastHead) ? world.near : [...world.near, { kind: 'ground' }]) { deepHead = Math.min(deepHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { deepHand = Math.min(deepHand, distance(s, h, n)); }); } }
+    if (i % 50 === 0) p.vel.add(dir().multiplyScalar(12)); if (round % 2 && i % 90 === 0) p.reach = p.reach > 1 ? 1 : 1.8; if (round) mess(round, i);
+    if (i) { for (const s of [...world.near.filter(s => !world.extra.includes(s)), ...(world.open(p.lastHead) ? [] : [{ kind: 'ground' }])]) { deepHead = Math.min(deepHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { deepHand = Math.min(deepHand, distance(s, h, n)); }); } }
     far = Math.max(far, Math.hypot(p.head.x, p.head.z)); high = Math.max(high, p.head.y); assert.ok(Number.isFinite(p.pos.length()));
   });
 }
@@ -221,12 +246,15 @@ const play = (p, open, secs, step) => { const met = []; for (let t = 0; t < secs
 assert.equal(MARKS.length, PLANKS + 1);
 for (const fps of [20, 72, 120]) { assert.deepEqual(play(0, true, 0.85, 1 / fps), [1, all.slice(1)]); assert.deepEqual(play(1, false, 0.55, 1 / fps), [0, [...all].reverse()]); assert.deepEqual(play(0, false, 1, 1 / fps), [0, []]); }
 { const [mid, up] = play(0, true, 0.45, 1 / 72), [home, down] = play(mid, false, 0.5, 1 / 72); assert.ok(mid > 0.5 && mid < 0.6 && home === 0); assert.deepEqual(down, [...up].reverse().concat(0)); }
-// long arms: need the menu first, kept, off until switched on
-w = new Wallet(null, s => { kept = s; }); w.press(ARMS, 1); w.press(ARMS, 3); assert.ok(w.says(ARMS, 3) === 'needs-mod-menu' && w.coins === rich && !w.flip()); w.press(MENU, 4); w.press(MENU, 6); assert.equal(w.says(ARMS, 6), 'price'); w.press(ARMS, 7); w.press(ARMS, 9);
-w = new Wallet(kept, s => { kept = s; }); assert.ok(w.owned.has(ARMS) && !w.arms && w.coins === rich - 650 && w.says(ARMS, 20) === 'owned'); assert.ok(w.flip() && new Wallet(kept).arms); w.flip(); assert.ok(!new Wallet(kept).arms && !new Wallet('{"arms":true}').arms);
+// the mods: need the menu first, each kept, off until switched on
+w = new Wallet(null, s => { kept = s; }); for (const m of MODS) { w.press(m, 1); w.press(m, 3); assert.ok(w.says(m, 3) === 'needs-mod-menu' && w.coins === rich && !w.flip(m)); } w.press(MENU, 4); w.press(MENU, 6);
+MODS.forEach((m, i) => { const t = 10 * i + 10, before = w.coins; assert.equal(w.says(m, t), 'price'); w.press(m, t); w.press(m, t + 2); assert.equal(w.coins, before - price(m)); w = new Wallet(kept, s => { kept = s; }); assert.ok(w.says(m, t) === 'owned' && !w.on.has(m)); assert.ok(w.flip(m) && new Wallet(kept).on.has(m)); });
+assert.deepEqual(MODS.map(price), [150, 500, 200, 300]); assert.deepEqual([...new Wallet(kept).on], MODS); w.flip('fly'); assert.ok(!new Wallet(kept).on.has('fly')); assert.ok(!w.flip('x') && !w.flip(undefined)); for (const junk of ['{"on":["fly"]}', '{"arms":true}', '{"owned":["fly"],"on":["x",3]}', '{"on":5}']) assert.equal(new Wallet(junk).on.size, 0);
+assert.ok(new Wallet('{"owned":["long-arms"],"arms":true}').on.has('long-arms'), 'as saved before there were more mods');
+assert.equal(slapped([-1, -1], 1, [0.04, 0.01, 0.06]), 1, 'the nearest of two close buttons');
 // with a real hand: resting on a button never buys, a second slap does. Every button can be reached from the floor
 buttons.forEach((b, i) => {
-  const what = GOODS[i], at = local(b.p), side = what === MENU ? 0 : -Math.sign(at.x); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(at.x + side * 0.75, 0.5, at.z + (side ? 0 : 0.75))); const to = b.p.clone().sub(p.head); p.spawn(p.head.clone(), Math.atan2(-to.x, -to.z)); w = new Wallet(null); let t = 0; if (what === ARMS) w.owned.add(MENU); const had = w.owned.size;
+  const what = GOODS[i], at = local(b.p), side = what === MENU ? 0 : -Math.sign(at.x); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(at.x + side * 0.75, 0.5, at.z + (side ? 0 : 0.75))); const to = b.p.clone().sub(p.head); p.spawn(p.head.clone(), Math.atan2(-to.x, -to.z)); w = new Wallet(null); let t = 0; if (MODS.includes(what)) w.owned.add(MENU); const had = w.owned.size;
   const go = (k, slap) => run(p, k, () => { p.handL[1].lerp(slap ? b.p.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(0.25, 0.8, 0), 0.3); w.touch(1, buttons.map(o => distance(o, p.hands[1], n)), t += dt); });
   go(40); assert.equal(w.says(what, t), 'price'); go(200, true); assert.equal(w.says(what, t), 'are-you-sure', 'slap ' + i); assert.equal(w.owned.size, had, 'resting bought it'); go(30); go(30, true); assert.ok(w.owned.has(what) && w.owned.size === had + 1 && w.worn === -1, 'second slap ' + i);
 });
@@ -244,12 +272,18 @@ for (const junk of ['', 'null', '[]', '{', '{"event":"message"}', '{"event":"mes
 for (const [said, left] of [[' Hi cloud, can you follow me?', 'Hi Claude, can you follow me?'], ['[BLANK_AUDIO]', ''], [' you', ''], ['(wind) ...', ''], ['come here come here come here come here', 'come here'], ['The clouds are nice.', 'The clouds are nice.'], ['No, no.', 'No, no.']]) assert.equal(tidy(said), left);
 // spoken sentence by sentence, without bits that have no sound
 assert.deepEqual(sentences('Hi! ... How are you? Fine'), ['Hi!', 'How are you?', 'Fine']); assert.deepEqual(sentences('?!'), []);
+// the mirror: whatever is in the room shows up on the glass exactly where its reflection would be
+for (let i = 0; i < 200; i++) {
+  const eye = V(rnd(-3, 3), rnd(-1, 1), rnd(0.1, 9)), thing = V(rnd(-3, 3), rnd(-1, 1), rnd(0.1, 9)), cam = new Camera(), W = 4.9, H = 1.9; behind(cam, eye, W, H); cam.updateMatrixWorld();
+  const spot = eye.clone().lerp(V(thing.x, thing.y, -thing.z), eye.z / (eye.z + thing.z)), seen = thing.clone().project(cam); near(-seen.x * W / 2, spot.x, 1e-6, 'mirrored'); near(seen.y * H / 2, spot.y, 1e-6, 'mirrored'); assert.ok(Math.abs(seen.z) < 1);
+}
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {
   p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(...[[6.5, 1, 4], [0, 1.5, 0], [0, 1.5, -5], [6, 1, -11.1]][round % 4])); const to = [V(), V()];
   run(p, 500, (k, i) => {
     if (round % 8 > 3 && i % 90 === 0) p.reach = p.reach > 1 ? 1 : 1.8; // long arms too, switched in the middle of it
+    mess(round, i);
     if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.add(dir().multiplyScalar(25));
     if (!i || !where(p.lastHead).shop) return; visits++; for (const s of shop) { shopHead = Math.min(shopHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { shopHand = Math.min(shopHand, distance(s, h, n)); }); }
   });
