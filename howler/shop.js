@@ -18,15 +18,16 @@ const EXTRA = [
   ['wall', -3.75, 0, -11.375, 1.75, 2.75, 0.5, 90, 0, 0, 'stone'], // the open end of the stairs
   ...[0, 1, 2, 3, 4, 5].map(i => ['wall', 5.08, 0.02 + i * 0.455, -11.125, 1.3, 0.38, 0.06, 90, 0, i % 2 ? 1 : -1, 'wood']), // the stairs are boarded up: take these away to open the 2nd floor
   ['wall', 5.15, 1.15, -11.125, 2.5, 0.22, 0.06, 90, 0, 62, 'wood'],
-  ...[-2, -1, 0, 1].map(z => ['hat', -2.25, 1, z, 0.42, 0.26, 0.42, 0, 0, 0]), ...[-2.5, -1.25, 0].map(z => ['hat', 2.75, 1, z, 0.42, 0.26, 0.42, 0, 0, 0]), // placeholders for cosmetics
-  ...[-4.25, -5.25, -6.25, -7.25, -8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // and for mods
+  ...[[-2.25, 90, [-2, -1, 0, 1]], [2.75, -90, [-2.5, -1.25, 0]]].flatMap(([x, turn, spots]) => spots.flatMap(z => [['head', x, 1, z, 0.34, 0.62, 0.34, turn, 0, 0], ['button', x + 0.465 * Math.sign(turn), 0.66, z, 0.62, 0.2, 0.1, turn, 0, 0]])), // one for each of HATS in hats.js
+  ...[-4.25, -5.25, -6.25, -7.25, -8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
 ];
 export const pieces = [...design.pieces, ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin]) => ({
   kind, skin, size: V(w, h, d), p: V(x, y + h / 2, z), q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
   porch: z > 0.5 && x > 0, // can be seen from the forest
 }));
 const solid = (p, half, q = new Quaternion()) => box(p.clone().applyQuaternion(TURN).add(PLACE), half, TURN.clone().multiply(q));
-export const shop = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'hat' ? V(0.9, 1, 0.9) : V(1, 1, 1)), q)); // 0.9: round ones
+const solids = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'head' ? V(0.9, 1, 0.9) : V(1, 1, 1)), q)); // 0.9: round ones
+export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = solids.filter(s => !buttons.includes(s)); // hands go through buttons, or a slap would throw you across the room
 
 // the cliff with a doorway in it: left, right and above. Only its front stays, the wood room is right behind
 const THIN = 1.45, wide = cliff.half.x, top = cliff.p.y + cliff.half.y, low = cliff.p.y - cliff.half.y, part = (x, X, y, Y) => Object.assign(solid(V((x + X) / 2, (y + Y) / 2, FACE - THIN), V((X - x) / 2, (Y - y) / 2, THIN)), { look: 'cliff' });

@@ -1,6 +1,7 @@
 /* The howler: one skinned mesh plus the photo face, so each player costs two draw calls.
    Face texture made from "Howler Monkey" by Terry Kearney, CC0, Wikimedia Commons */
 import * as THREE from '../cubes/three.module.min.js';
+import { HATS, INK } from './hats.js?v=1';
 
 // SWAP THE FACE HERE: any 64x64 front-on PNG with transparent edges.
 // Line it up like this one: eyes 28% down and 18% either side of centre, nostrils 61% down, mouth 77% down.
@@ -253,6 +254,14 @@ fur.onBeforeCompile = s => { // each tile repeats inside its own slot of the str
     .replace('#include <map_fragment>', `diffuseColor *= texture2D(map, vec2((floor(vTile + 0.5) + clamp(fract(vMapUv.x), 0.01, 0.99)) / ${tiles.length.toFixed(1)}, fract(vMapUv.y)));`);
 };
 
+// the bare head as plain triangles, for the shop's stands: in the head's own space, like the hats
+export function headShape() {
+  const pos = [], p = geo.attributes.position, bone = geo.attributes.skinIndex, out = new THREE.BufferGeometry();
+  for (const i of geo.index.array) if ([at.head, at.beard, at.jaw].includes(bone.getX(i))) pos.push(p.getX(i) / 1.18, (p.getY(i) - 0.49) / 1.18, (p.getZ(i) - 0.03) / 1.18);
+  for (const i of face.geometry.index.array) pos.push(...V(0, 0, 0).fromBufferAttribute(face.geometry.attributes.position, i));
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.computeVertexNormals(); return out;
+}
+
 // loudness (RMS, 0..1) to mouth openness (0..1): ignores room noise, fully open at a raised voice
 export const openness = rms => THREE.MathUtils.clamp((rms - 0.015) / 0.125, 0, 1);
 console.assert(openness(0) === 0 && openness(0.01) === 0 && openness(0.05) > 0 && openness(0.05) < openness(0.1) && openness(1) === 1, 'openness is wrong');
@@ -269,6 +278,10 @@ export class Howler {
     this.skin = new THREE.SkinnedMesh(geo, fur); this.skin.frustumCulled = false; this.g.add(this.skin); this.skin.bind(new THREE.Skeleton(this.b, inverses), new THREE.Matrix4());
     this.face = new THREE.Mesh(face.geometry, face.material.clone()); this.face.frustumCulled = false; this.b[at.head].add(this.face);
     this.b[at.body].scale.setScalar(SIZE); at.arms.forEach(m => this.b[m.hand].scale.setScalar(HAND)); this.firstPerson(false); scene.add(this.g);
+  }
+  wear(i) { // a place in HATS, or -1
+    if (i === this.worn) return; this.worn = i; if (this.hat) this.hat.removeFromParent();
+    this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, INK) : null; if (this.hat) this.b[at.head].add(this.hat);
   }
   firstPerson(on) { this.face.visible = !on; this.b[at.head].scale.setScalar(on ? 1e-4 : 1.18 * SIZE); }
   // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle] }] left then right, mouth 0..1

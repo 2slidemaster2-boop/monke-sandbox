@@ -44,9 +44,10 @@ a{color:#e8b13f}
 import * as T from '../cubes/three.module.min.js';
 import { Player, distance } from './loco.js';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js';
-import { Land, where, HOLE } from './shop.js?v=1'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=1';
-import { Howler, openness } from './howler.js?v=4'; // bump v when howler.js changes, or headsets keep the old copy
+import { Land, where, buttons, HOLE } from './shop.js?v=2'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=2';
+import { Wallet, isHat } from './hats.js?v=1';
+import { Howler, openness } from './howler.js?v=5'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -157,7 +158,7 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
 const sky = new T.Mesh(new T.SphereGeometry(150, 12, 8), new T.MeshBasicMaterial({ fog: false, side: T.BackSide, depthWrite: false, map: texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#5f9ec4'); k.addColorStop(0.46, SKY); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }) }));
 sky.renderOrder = -1; forest.add(sky);
 
-const shop = await drawShop(); sc.add(shop.porch, shop.rooms);
+const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms);
 
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
 const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
@@ -257,7 +258,7 @@ function net(dt) {
     const { a, m } = o.presence; if (o.sameTab || !Array.isArray(a) || a.length !== SIZE) continue; seen.add(o.peer); let A = peers.get(o.peer);
     if (!A) peers.set(o.peer, A = { body: new Howler(sc), tag: sprite(), at: three(), to: three(), raw: null, fresh: true, mouth: 0 });
     if (A.raw !== a) { A.raw = a; decode(a, A); if (A.to.head.p.distanceTo(A.at.head.p) > 4) A.fresh = true; }
-    A.call = Array.isArray(m) && typeof m[0] === 'string' ? m[0].slice(0, 64) : ''; label(A.tag, Array.isArray(m) && typeof m[1] === 'string' && m[1].slice(0, 14) || 'Howler', 0.09);
+    A.call = Array.isArray(m) && typeof m[0] === 'string' ? m[0].slice(0, 64) : ''; label(A.tag, Array.isArray(m) && typeof m[1] === 'string' && m[1].slice(0, 14) || 'Howler', 0.09); A.body.wear(Array.isArray(m) && isHat(m[2]) ? m[2] : -1);
   }
   for (const [k, A] of peers) if (!seen.has(k)) { A.body.dispose(); A.tag.removeFromParent(); A.tag.material.map.dispose(); A.tag.material.dispose(); peers.delete(k); }
   for (const A of peers.values()) {
@@ -267,7 +268,7 @@ function net(dt) {
   }
   const n = peers.size + 1, t = !room.connected() ? room.why || 'Connecting' : n === 1 ? 'Just you in ' + code : n + ' howlers in ' + code; for (const e of [$('net'), $('who')]) if (e.textContent !== t) e.textContent = t;
   if ((netT -= dt) > 0) return; netT = 0.045; const pr = room.getPeer();
-  const mine = { a: [...pk(HD, HQ), ...hands.flatMap(h => pk(h.p, h.q)), ...hands.flatMap(h => h.curl.map(c => Math.round(c * 10))), Math.round(VO.mouth * 10)], m: [pr ? pr.id : '', myName()] }, patch = {};
+  const mine = { a: [...pk(HD, HQ), ...hands.flatMap(h => pk(h.p, h.q)), ...hands.flatMap(h => h.curl.map(c => Math.round(c * 10))), Math.round(VO.mouth * 10)], m: [pr ? pr.id : '', myName(), wallet.worn] }, patch = {};
   for (const k in mine) { const s = JSON.stringify(mine[k]); if (sent[k] !== s) { sent[k] = s; patch[k] = mine[k]; } }
   if (Object.keys(patch).length) room.presence(patch);
 }
@@ -354,7 +355,8 @@ function frame(dt, fr) {
   move(dt, fr); net(dt); voice(dt); sky.position.copy(HD);
   const under = P.world.depth(HD) > 0, t = performance.now() / 1000; cave.visible = under; twigSkin.visible = murk.visible = !under; sc.fog.near = under ? 0 : 14; sc.fog.far = under ? 30 : 75;
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
-  const at = where(HD); shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t);
+  const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); }); me.wear(wallet.worn);
+   shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t);
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   note.visible = VR.on && sayT > 0; micTag.visible = VR.on;
   if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; }
@@ -362,5 +364,5 @@ function frame(dt, fr) {
 }
 ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
-window.howlerGame = { P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+window.howlerGame = { wallet, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>

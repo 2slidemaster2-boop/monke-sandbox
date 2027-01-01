@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { Vector3 } from '../cubes/three.module.min.js';
 import { World, Player, TUNE, ball, capsule, box, distance } from './loco.js';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN } from './forest.js';
-import { Land, shop, where, PLACE, TURN } from './shop.js?v=1'; // also cuts the doorway into the cliff
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=2'; // also cuts the doorway into the cliff
+import { HATS, LINES, Wallet, isHat } from './hats.js?v=1';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m}: ${a} should be ${b}`);
@@ -187,6 +188,22 @@ for (const [x, z] of [...TOUR, ...TOUR.slice(0, -1).reverse(), [6.5, 9]]) {
     run(p, 10, q => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 1 - 0.55 * q, -0.3))); run(p, 20, q => p.handL.forEach((h, i) => h.set(i ? 0.2 : -0.2, 0.45, -0.3 + 0.6 * q))); rest(p); run(p, 15);
   }
 }
+// buying a hat: ask, one second of nothing, buy, and the question goes away after five
+let kept, w = new Wallet(null, s => { kept = s; }); const rich = 9999999, cost = HATS[1].price;
+assert.ok(w.coins === rich && buttons.length === HATS.length && w.says(1, 0) === 'price'); assert.deepEqual(w.log, [['start', rich]]);
+w.press(1, 10); assert.equal(w.says(1, 10), 'are-you-sure'); w.press(1, 10.9); assert.equal(w.coins, rich, 'too early'); assert.equal(w.says(1, 14.9), 'are-you-sure'); assert.equal(w.says(1, 15), 'price', 'question ends');
+w.press(1, 16); assert.equal(w.coins, rich, 'a late press only asks again'); w.press(1, 17.1); assert.equal(w.coins, rich - cost); assert.equal(w.says(1, 17.1), 'wear');
+w.press(1, 18); assert.ok(w.worn === 1 && w.says(1, 18) === 'take-off'); w = new Wallet(kept); assert.ok(w.worn === 1 && w.coins === rich - cost && w.owned.has(1), 'kept'); w.press(1, 19); assert.ok(w.worn === -1 && w.coins === rich - cost, 'taking off is free');
+assert.deepEqual(w.log, [[1, -cost], ['start', rich]], 'newest first'); assert.ok(HATS.length < LINES, 'every hat and the start fit on the screen');
+for (const junk of [undefined, '', '{', 'null', '5', '[]', '{"coins":-1,"owned":"abc","worn":3,"log":7}', '{"coins":1e99,"owned":[99,-1,1.5,"1",null],"worn":99,"log":[null,[99,5],["x",1],[0,1e99],[0,"5"]]}']) { w = new Wallet(junk); assert.ok(w.coins === rich && !w.owned.size && w.worn === -1 && w.log.length === 1, 'junk ' + junk); }
+assert.equal(new Wallet(JSON.stringify({ log: Array(99).fill([0, -5]) })).log.length, LINES);
+assert.ok(isHat(0) && ![-1, HATS.length, 0.5, '0', null, NaN, 'constructor'].some(isHat)); w = new Wallet('{"coins":3}'); w.press(0, 1); w.press(0, 3); assert.ok(w.coins === 3 && !w.owned.size && w.log.length === 1, 'too poor');
+// with a real hand: resting on a button never buys, a second slap does. Every button can be reached from the floor
+buttons.forEach((b, i) => {
+  const at = local(b.p), side = -Math.sign(at.x); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(at.x + side * 0.75, 0.5, at.z)); const to = b.p.clone().sub(p.head); p.spawn(p.head.clone(), Math.atan2(-to.x, -to.z)); w = new Wallet(null); let t = 0;
+  const go = (k, slap) => run(p, k, () => { p.handL[1].lerp(slap ? b.p.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(0.25, 0.8, 0), 0.3); w.touch(1, buttons.map(o => distance(o, p.hands[1], n)), t += dt); });
+  go(40); assert.equal(w.says(i, t), 'price'); go(200, true); assert.equal(w.says(i, t), 'are-you-sure', 'slap ' + i); assert.ok(!w.owned.size, 'resting bought it'); go(30); go(30, true); assert.ok(w.owned.has(i) && w.owned.size === 1 && w.worn === -1, 'second slap ' + i);
+});
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 40; round++) {
