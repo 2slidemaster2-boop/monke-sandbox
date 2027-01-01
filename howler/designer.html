@@ -277,4 +277,6 @@ addEventListener('keydown', e => {
 
 try { pieces = fromCode(localStorage.getItem(KEY)); } catch { pieces = fromCode(JSON.stringify({ shop: 1, pieces: STARTER })); }
 store(); show(); size();
+// ?game opens the shop that is in the game. The query is dropped so a refresh keeps your edits.
+if (location.search === '?game') import('./shop-design.js?v=1').then(m => { pieces = fromCode(JSON.stringify(m.default)); sel = -1; commit(); history.replaceState(null, '', location.pathname); say('This is the shop in the game. Undo brings your old one back.'); });
 </script></body></html>
