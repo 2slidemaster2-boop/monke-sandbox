@@ -83,6 +83,7 @@ dt{background:#fff;color:#10233b;font-weight:800;border-radius:7px;padding:2px 9
 const $=i=>document.getElementById(i);
 // ---------- UI and input first, so a world bug can never kill the Play button
 const isTouch=matchMedia('(pointer:coarse)').matches, calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ADM={open:false,fly:false,sp:1,giant:false,smite:false,g:0,up:0,go:false,bx:false,cd:0,aim:{L:0,R:0},hot:-1,lt:{},wx:0,wy:0};
 let BG=1, monster=false, playing=false, started=false, muted=false, fp=false, toastT=0;
 const keys={}, inp={L:false,R:false,jump:false,sx:0,sy:0}, cam={yaw:0,pitch:-.12,dist:5};
 function toast(){} // no message box any more, Isaiah wanted it gone
@@ -4594,7 +4595,6 @@ class HvLegs{constructor(){const s=this,H=Math.PI/2;s.g=new THREE.Group();scene.
  kill(){scene.remove(this.g)}}
 const hvStick=k=>{const g=VR.h[k].src&&VR.h[k].src.gamepad;return{x:g&&g.axes?g.axes[2]||0:0,y:g&&g.axes?g.axes[3]||0:0,p:!!(g&&g.buttons[3]&&g.buttons[3].pressed)}};
 // ---------- the boss's mod menu. One line in ADMS per mod, both menus and the keys grow with it
-const ADM={open:false,fly:false,sp:1,giant:false,smite:false,g:0,up:0,go:false,bx:false,cd:0,aim:{L:0,R:0},hot:-1,lt:{},wx:0,wy:0};
 const admOK=()=>admin&&playing&&!HL.in&&!DOL.on&&CV.st!==1&&!SBT.on,admFly=()=>ADM.fly&&admOK(),admSp=()=>admOK()?ADM.sp:1;
 const ADMS=[
  {n:'Fly',e:'🕊️',s:()=>ADM.fly?'ON':'',f(){ADM.fly=!ADM.fly;if(ADM.fly){P.v.multiplyScalar(.2);if(!VR.on)P.v.y=5}}},
