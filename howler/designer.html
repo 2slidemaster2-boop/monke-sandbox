@@ -14,7 +14,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #say{color:#7dff6a;font-weight:600}
 h2{margin:0 0 6px;font-size:17px}
 h3{margin:10px 0 4px;font-size:14px;color:#b9c9b4}
-button{padding:9px 12px;border:0;border-radius:6px;background:#33463e;color:inherit;font:inherit;cursor:pointer}
+select,button{padding:9px 12px;border:0;border-radius:6px;background:#33463e;color:inherit;font:inherit;cursor:pointer}
 button:hover{background:#41594e}
 button:disabled{opacity:.45;cursor:default}
 button.main{background:#e8b13f;color:#1a2521;font-weight:600}
@@ -42,7 +42,7 @@ textarea{width:100%;height:220px;margin:8px 0;padding:8px;border:0;border-radius
 <div id="bar" class="panel">
 <button id="move" class="tool" aria-pressed="true">Move</button><button id="turn" class="tool" aria-pressed="false">Turn</button><button id="scale" class="tool" aria-pressed="false">Scale</button>
 <button id="copy" class="main">Copy code</button><button id="load">Load code</button><button id="undo">Undo</button>
-<button id="top" aria-pressed="false">View from top</button><button id="snap" aria-pressed="true">Snap to grid</button><button id="clear">Clear all</button>
+<button id="top" aria-pressed="false">View from top</button><button id="snap" aria-pressed="true">Snap to grid</button><select id="grid" aria-label="Size of each move step"><option value="0.25">Step 25 cm</option><option value="0.1">Step 10 cm</option><option value="0.05">Step 5 cm</option><option value="0.01">Step 1 cm</option></select><button id="clear">Clear all</button>
 </div>
 <div id="add" class="panel"><h2>Add</h2></div>
 <div id="edit" class="panel" hidden><h2 id="name"></h2><div id="skin"><div id="looks"></div></div><div id="wording"><h3>Words (up to 40 letters)</h3><input id="words" type="text" maxlength="40" aria-label="Words"></div><div id="furry"><h3>Colour</h3><div class="row"><input id="dye" type="color" aria-label="Colour"><button id="plain">Normal fur</button></div></div><div id="fields"></div>
@@ -161,7 +161,7 @@ const MARKERS = {
 function place(o, { n }) { o.position.set(n[0], n[1] + n[4] / 2, n[2]); o.scale.set(n[3], n[4], n[5]); o.rotation.set(n[7] * RAD, n[6] * RAD, n[8] * RAD, 'YXZ'); }
 
 /* ---------- the design, undo and saving ---------- */
-const KEY = 'howler-shop-design'; let pieces, saved, past = [], sel = -1, snap = true;
+const KEY = 'howler-shop-design'; let pieces, saved, past = [], sel = -1, snap = true, grid = 0.25;
 const say = text => { $('say').textContent = text; };
 function show() { // rebuild what is on screen from the list
   stuff.children.forEach(o => o.isMesh && o.geometry.dispose()); stuff.clear();
@@ -182,10 +182,10 @@ function pick(i) {
 function numbers() { const p = pieces[sel]; place(frame, p); inputs.forEach((f, i) => { f.value = Math.round(p.n[i] * 1000) / 1000; }); }
 function toGrid(p, only) { // boxes line up by their edges so walls meet, everything else by its middle
   const { n, t } = p, square = t && n[6] % 90 === 0 && !n[7] && !n[8], side = n[6] % 180 !== 0;
-  [[0, side ? 5 : 3], [2, side ? 3 : 5]].forEach(([axis, size]) => { if (only !== undefined && only !== axis) return; const half = square ? n[size] / 2 : 0; n[axis] = Math.round((n[axis] - half) * 4) / 4 + half; });
+  [[0, side ? 5 : 3], [2, side ? 3 : 5]].forEach(([axis, size]) => { if (only !== undefined && only !== axis) return; const half = square ? n[size] / 2 : 0; n[axis] = Math.round((n[axis] - half) / grid) * grid + half; });
 }
 const change = fn => { const p = pieces[sel]; if (p) { fn(p); commit(); } };
-const step = (i, way) => change(p => { const by = i < 6 ? (snap ? 0.25 : 0.05) : snap ? 15 : 1, v = p.n[i] + way * by; // sizes and turns land on the grid, places move by it
+const step = (i, way) => change(p => { const by = i < 6 ? (snap ? grid : Math.min(grid, 0.05)) : snap ? 15 : 1, v = p.n[i] + way * by; // sizes and turns land on the grid, places move by it
   p.n[i] = snap && i > 2 ? Math.round(v / by) * by : v; if (snap && i > 2 && i < 6) { p.n[i] = Math.max(SMALL, p.n[i]); toGrid(p); } });
 function insert(p) { if (pieces.length >= MOST) return say(`That is the most pieces it can hold (${MOST}).`); pieces.push(p); sel = pieces.length - 1; commit(); }
 function add(k) {
@@ -254,10 +254,10 @@ function holdKnob(e, { axis, way, u }) {
 }
 function pullKnob(e) {
   const at = measure(e), { axis, way, u, c, from } = grip, p = pieces[sel], n = p.n; if (at === null || from === null) return; const d = at - from;
-  if (tool === 'move') { n[axis] = clamp(base[axis] + d, -FAR, FAR); if (snap) axis === 1 ? n[1] = Math.round(n[1] * 4) / 4 : toGrid(p, axis); }
+  if (tool === 'move') { n[axis] = clamp(base[axis] + d, -FAR, FAR); if (snap) axis === 1 ? n[1] = Math.round(n[1] / grid) * grid : toGrid(p, axis); }
   else if (tool === 'turn') { const i = [7, 6, 8][axis], v = base[i] + d / RAD; n[i] = ((snap ? Math.round(v / 15) * 15 : v) % 360 + 540) % 360 - 180; }
   else {
-    const fit = v => clamp(snap ? Math.round(v * 4) / 4 : v, SMALL, BIG);
+    const fit = v => clamp(snap ? Math.round(v / grid) * grid : v, SMALL, BIG);
     if (axis === 3) { const k = Math.max(0.1, 1 + d); for (const i of [3, 4, 5]) n[i] = fit(base[i] * k); }
     else { n[3 + axis] = fit(base[3 + axis] + d * way); const mid = c.clone().addScaledVector(u, way * (n[3 + axis] - base[3 + axis]) / 2); n[0] = mid.x; n[1] = mid.y - n[4] / 2; n[2] = mid.z; } // the other end stays put
     if (p.t) { const o = stuff.children[sel]; o.geometry.dispose(); o.geometry = block(p).geometry; } else if (p.k === 'text') rewrite();
@@ -311,6 +311,7 @@ $('words').oninput = () => { pieces[sel].w = $('words').value; rewrite(); draw()
 $('dye').oninput = () => { pieces[sel].w = $('dye').value; rewrite(); draw(); }; $('dye').onchange = () => { commit(); $('dye').blur(); }; $('plain').onclick = () => change(p => { p.w = ''; });
 const setTop = () => { top = !top; $('top').ariaPressed = top; draw(); };
 TOOLS.forEach(t => { $(t).onclick = () => setTool(t); }); $('top').onclick = setTop; $('undo').onclick = undo; $('dup').onclick = twin; $('del').onclick = remove;
+$('grid').onchange = e => { grid = +e.target.value; e.target.blur(); };
 $('snap').onclick = () => { snap = !snap; $('snap').ariaPressed = snap; };
 $('clear').onclick = () => { if (pieces.length && confirm('Remove every piece? You can still press Undo after.')) { pieces = []; sel = -1; commit(); say('All cleared. Undo brings it back.'); } };
 function ask(title, code, loading) { $('ask').textContent = title; $('code').value = code; $('code').readOnly = !loading; $('go').hidden = !loading; $('bad').textContent = ''; $('box').open || $('box').showModal(); $('code').focus(); if (!loading) $('code').select(); }
