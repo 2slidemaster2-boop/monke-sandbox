@@ -5,7 +5,7 @@ import { TUNE, Player, capsule } from './loco.js?v=9';
 import { shapes, PIT, SPAWN } from './forest.js?v=9';
 import { Land, where } from './shop.js?v=13';
 import { Mode } from './mode.js?v=1';
-import { isId, int, rows, seg, SPOTS } from './match.js?v=3';
+import { isId, int, rows, seg, SPOTS } from './match.js?v=4';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), A = V(), B = V(), near = (dt, k) => 1 - Math.exp(-k * dt);
 const AT = V(-0.2, 0.74, 2.5); shapes.push(Object.assign(capsule(V(-0.2, 0, 2.5), V(-0.2, 0.5, 2.5), 0.05), { look: 'post' }));

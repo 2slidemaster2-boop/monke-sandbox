@@ -7,8 +7,8 @@ import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './for
 import { Computer, isColour } from './computer.js?v=1';
 import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=13'; // also cuts the doorway into the cliff
 import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=1';
-import { Match, readView, RULES, BOX, LOOSE_MENU } from './match.js?v=3';
-import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=2';
+import { Match, readView, RULES, BOX, LOOSE_MENU } from './match.js?v=4';
+import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=3';
 import { Mode } from './mode.js?v=1';
 import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=3';
 import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=15';
@@ -350,7 +350,7 @@ console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${ou
   const all = new Planks(sc, geo, new MeshBasicMaterial(), geo.clone().setAttribute('color', geo.attributes.position), () => {}), friend = { at: { hands: [{ p: V() }, { p: V(3, 4, 5) }] } }, tick = secs => { for (let t = 0; t < secs; t += dt) all.update(dt); };
   all.hear(friend, [back]); all.hear(friend, [back]); assert.equal(all.list.length, 1); tick(1); assert.ok(all.wood.count === 1 && !all.list[0].gone); all.hear(friend, []); tick(0.1); assert.ok(all.list[0].gone); tick(1.1); assert.ok(!all.list.length && !all.wood.visible); all.hear(friend, [{ ...back, n: 8 }]); tick(3.6); assert.ok(all.list[0].gone, 'falls by itself if they never say so');
   for (let n = 0; n < 500; n++) all.hear(friend, [{ ...back, n: 100 + n }]); assert.ok(all.list.length <= 8, 'a few at a time ' + all.list.length); }
-// Catch the Mods: the rules, as the host keeps them
+// The Howler Games: the rules, as the host keeps them
 { const body = (x = 0, y = 0.5, z = 9) => { const head = V(x, y, z).add(CENTRE); return { head, hands: [V(-0.2, -0.1, 0).add(head), V(0.2, -0.1, 0).add(head)] }; }, ids = k => Array.from({ length: k }, (_, i) => 'player' + i);
   const start = (k, rnd = () => 0.5) => { const m = new Match(ids(k), 1, rnd), b = new Map(ids(k).map((id, i) => { const s = spot(m.map, m.players.get(id).spot).p.sub(CENTRE); return [id, body(s.x, 0.5, s.z)]; })); return { m, b, go(secs) { for (let t = 0; t < secs; t += 0.05) m.tick(0.05, b); } }; }, hold = (b, id, h, p) => b.get(id).hands[h].copy(p);
   for (const k of [1, 2, 5, 9, 16]) { const g = start(k); assert.equal([...g.m.items.values()].filter(o => o.kind === LOOSE_MENU).length, k); g.go(3); assert.ok(g.m.phase === 'count' && !g.m.act('player0', { e: 'grab', i: 1, h: 0 }, g.b)); g.go(4); assert.ok(g.m.phase === 'go' && g.m.items.size === k && [...g.m.items.values()].every(o => o.still), 'menus lie still ' + k); assert.equal(new Set([...g.m.players.values()].map(p => p.spot)).size, k); assert.ok(readView(JSON.parse(JSON.stringify(g.m.view())))); }
@@ -374,7 +374,10 @@ console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${ou
   // mercy: for a while after GO the host lets nobody punch or take things out of hands, but picking up, claiming and throwing loose ones away work
   { const g = start(2), [x, y] = ids(2), ask = (id, e) => g.m.act(id, e, g.b), meet = () => { g.b.set(x, body(0, 2, 0)); g.b.set(y, body(0, 2, 0.5)); for (const id of [x, y]) for (const k of [0, 1]) hold(g.b, id, k, V(0, 1.9, 0.2).add(CENTRE)); }; g.go(6.1); assert.ok(g.m.mercy); meet();
     const i = g.m.item(0, V(0, 1.9, 0.2).add(CENTRE)), k = g.m.item(LOOSE_MENU, V(0, 1.9, 0.2).add(CENTRE)); assert.ok(ask(x, { e: 'grab', i, h: 0 }) && ask(x, { e: 'grab', i: k, h: 1 }) && ask(x, { e: 'claim', i: k })); let t = 0; for (; g.m.t < RULES.mercy - 0.06; t++) { assert.ok(!ask(y, { e: 'grab', i, h: 0 }) && !ask(y, { e: 'punch', to: x, h: 1 })); g.go(0.05); } assert.ok(t > 300);
-    const loose = [...g.m.items].find(([, o]) => !o.by)[0]; hold(g.b, y, 0, g.m.items.get(loose).p); assert.ok(ask(y, { e: 'grab', i: loose, h: 0 }) && ask(y, { e: 'drop', i: loose, v: [9, 2, 0] })); g.go(0.1); assert.ok(!g.m.mercy); meet(); assert.ok(ask(y, { e: 'grab', i, h: 0 }) && ask(y, { e: 'punch', to: x, h: 1 })); assert.equal(RULES.mercy, 19); }
+    const loose = [...g.m.items].find(([, o]) => !o.by)[0]; hold(g.b, y, 0, g.m.items.get(loose).p); assert.ok(ask(y, { e: 'grab', i: loose, h: 0 }) && ask(y, { e: 'drop', i: loose, v: [9, 2, 0] })); g.go(0.1); assert.ok(!g.m.mercy); const gone = g.m.items.get(loose); gone.p.set(15, 1, 0).add(CENTRE); let back = 0; for (let t = 0; t < 4; t += 0.05) { g.go(0.05); back ||= gone.p.distanceTo(gone.home) < 0.5; } assert.ok(back && g.m.items.has(loose), 'thrown in the mercy, so it comes back, also when that is over by then');
+    meet(); assert.ok(ask(y, { e: 'grab', i, h: 0 }) && ask(y, { e: 'punch', to: x, h: 1 })); assert.equal(RULES.mercy, 19); }
+  { const g = start(2), [x] = ids(2), put = (i, h) => { hold(g.b, x, h, g.m.items.get(i).p); return g.m.act(x, { e: 'grab', i, h }, g.b); }; g.go(6.1); const bar = g.m.item(0, V(9, 0.5, 0).add(CENTRE)); assert.ok(put(1, 0) && put(bar, 1)); g.b.set(x, body(15, LAVA, 0)); g.go(3);
+    assert.ok(!g.m.players.get(x).alive && [1, bar].every(i => { const o = g.m.items.get(i); return o && !o.by && o.p.distanceTo(o.home) < 0.6; }), 'and it is not lost with somebody who falls in'); }
   // the maps: everybody gets the same one, and never the same one twice in a row
   for (const mp of [3, -1, 0.5, '1', null, undefined]) assert.equal(readView({ ...JSON.parse(v), mp }), null); for (const last of [-1, 0, 1, 2]) { const got = new Set(Array.from({ length: 99 }, (_, i) => nextMap(last, () => i / 99))); assert.ok(!got.has(last) && got.size === (last < 0 ? 3 : 2)); }
   // on each of them you can stand at every start, get to the menus from everywhere, fall off, and crates and menus come down on something solid

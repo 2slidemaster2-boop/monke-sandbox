@@ -1,4 +1,4 @@
-/* "Catch the Mods": the place and the rules. No drawing here, so it can be tested. One Match runs, on the host of the room; the others only ask for things
+/* "The Howler Games": the place and the rules. No drawing here, so it can be tested. One Match runs, on the host of the room; the others only ask for things
    with act(), and everybody draws what view() says. Nothing anybody sends is trusted: what they ask for is checked against where the host sees them. */
 import { Vector3 } from '../cubes/three.module.min.js';
 import { capsule, distance } from './loco.js?v=9';
@@ -11,7 +11,7 @@ const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), A = V();
 export const START = V(-1.6, 0.74, 3.4); forest.push(Object.assign(capsule(V(-1.6, 0, 3.4), V(-1.6, 0.5, 3.4), 0.05), { look: 'post' }));
 
 /* ---------- the rules ---------- */
-export const RULES = { count: 6, mercy: 19, end: 7, reach: 1.1, punch: 4.5, harder: 1.1, most: 16, hurt: 0.3, every: 0.35, snatch: 0.5, crates: 5, items: 30, throwing: 9, sky: 32, fall: 3.5, slots: 5 }; // mercy: so many seconds after GO nobody can punch or take things out of other hands. Loose things are anybody's, also to throw into the lava
+export const RULES = { count: 6, mercy: 19, end: 7, reach: 1.1, punch: 4.5, harder: 1.1, most: 16, hurt: 0.3, every: 0.35, snatch: 0.5, crates: 5, items: 30, throwing: 9, sky: 32, fall: 3.5, slots: 5 }; // mercy: so many seconds after GO nobody can punch or take things out of other hands. Loose things are anybody's, but the lava gives them back
 export const BOX = 0.35; // half a crate
 export const crateY = age => Math.max(BOX, RULES.sky - RULES.fall * age); // where a crate is this long after it appeared
 export const blow = hits => Math.min(RULES.most, RULES.punch * RULES.harder ** hits); // how fast a hit throws somebody who took this many before
@@ -23,16 +23,16 @@ export class Match {
     ids.forEach((_, i) => this.item(MENU_, menuAt(map, i))); // one menu for everybody
   }
   join(id, alive, at = 0) { this.players.set(id, { alive, menu: false, slots: Array(RULES.slots).fill(-1), hits: 0, knock: V(), spot: at, punched: -9, hurt: -9, tapped: -9 }); }
-  item(kind, p, v = V()) { const i = this.next++; this.items.set(i, { kind, p: p.clone(), v, still: false, by: '', hand: 0, since: -9 }); return i; } // kind: a menu, or the place of a mod in MODS
+  item(kind, p, v = V()) { const i = this.next++; this.items.set(i, { kind, home: p.clone(), safe: false, p: p.clone(), v, still: false, by: '', hand: 0, since: -9 }); return i; } // kind: a menu, or the place of a mod in MODS
   alive() { return [...this.players].filter(([, p]) => p.alive).map(([id]) => id); }
   out(id) { const p = this.players.get(id); if (!p || !p.alive) return; Object.assign(p, { alive: false, menu: false, slots: p.slots.map(() => -1) }); this.letGo(id); }
-  letGo(id) { for (const o of this.items.values()) if (o.by === id) Object.assign(o, { by: '', still: false, v: V() }); }
+  letGo(id) { for (const o of this.items.values()) if (o.by === id) Object.assign(o, { by: '', still: false, v: V(), safe: this.mercy }); }
   tick(dt, bodies) { // bodies: id -> { head, hands }, where the host sees everybody in the room
     this.clock += dt; for (const id of bodies.keys()) if (!this.players.has(id) && this.players.size < SPOTS) this.join(id, false); // too late, so they watch
     for (const id of this.players.keys()) if (!bodies.has(id)) { this.letGo(id); this.players.delete(id); }
     this.t += this.phase === 'go' ? dt : -dt; if (this.phase === 'count' && this.t <= 0) { this.phase = 'go'; this.t = 0; } if (this.phase === 'end' && this.t <= 0) this.over = true;
     for (const o of this.items.values()) if (o.by) o.p.copy(bodies.get(o.by).hands[o.hand]); else if (!o.still) this.fly(o, dt);
-    for (const [i, o] of this.items) if (o.p.y < CENTRE.y + LAVA) this.items.delete(i);
+    for (const [i, o] of this.items) if (o.p.y < CENTRE.y + LAVA) { if (this.mercy || o.safe) Object.assign(o, { p: o.home.clone(), v: V(), by: '', still: false }); else this.items.delete(i); } // nothing is lost in the mercy: back to where it came from
     if (this.phase !== 'go') return;
     for (const [id, p] of this.players) if (p.alive) { const h = A.copy(bodies.get(id).head).sub(CENTRE); if (h.y < LAVA + 0.6 || Math.hypot(h.x, h.z) > 60 || h.y > 90) this.out(id); }
     if ((this.wait -= dt) <= 0) { this.wait = 5 + this.rnd() * 4 - Math.min(3, this.alive().length * 0.4); this.drop(); }
@@ -55,7 +55,7 @@ export class Match {
       case 'grab': // off the floor, out of the air, or out of somebody's hand
         if (!o || holds(h) || o.by && o.by !== id && this.mercy || o.by && this.clock - o.since < RULES.snatch && o.by !== id || !this.near(id, h, o.p, bodies)) return false; Object.assign(o, { by: id, hand: h, since: this.clock, still: false }); return true;
       case 'drop': {
-        if (!o || o.by !== id) return false; const v = Array.isArray(m.v) && m.v.length === 3 && finite(...m.v) ? V(...m.v).clampLength(0, RULES.throwing) : V(); Object.assign(o, { by: '', v, still: false }); return true; }
+        if (!o || o.by !== id) return false; const v = Array.isArray(m.v) && m.v.length === 3 && finite(...m.v) ? V(...m.v).clampLength(0, RULES.throwing) : V(); Object.assign(o, { by: '', v, still: false, safe: this.mercy }); return true; } // safe: thrown in the mercy, so also if it comes down after it
       case 'claim': // a held menu slapped on the other arm
         if (!o || o.by !== id || o.kind !== MENU_ || p.menu || !this.near(id, 1 - o.hand, o.p, bodies)) return false; p.menu = true; this.items.delete(m.i); return true;
       case 'slot':

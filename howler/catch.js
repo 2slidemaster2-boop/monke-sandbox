@@ -1,8 +1,8 @@
-/* "Catch the Mods" as the player sees it: the arena, what lies and flies around in it, and what the own hands do there. The rules are in match.js. */
+/* "The Howler Games" ("catch" in the code) as the player sees it: the arena, what lies and flies around in it, and what the own hands do there. The rules are in match.js. */
 import * as T from '../cubes/three.module.min.js';
 import { TUNE, box as solid, distance } from './loco.js?v=9';
 import { maps, spot, nextMap, ArenaWorld, CENTRE, LAVA } from './maps.js?v=1';
-import { Match, readView, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=3';
+import { Match, readView, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=4';
 import { MENU, MODS, INK, ink, merge } from './hats.js?v=5';
 import { LOOKS, box } from './textures.js';
 import { Mode } from './mode.js?v=1';
@@ -13,7 +13,7 @@ const clamp = T.MathUtils.clamp;
 export class Catch extends Mode {
   kind = 'catch';
   constructor(host) {
-    super(host, START, Math.PI / 4, ['CATCH', 'THE MODS'], '#ffb52e'); Object.assign(this, { stun: 0, sunk: false, count: 0, pick: [0, 0], was: [false, false], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), firm: new Set() }); // firm: crates on the floor that have become solid
+    super(host, START, Math.PI / 4, ['THE HOWLER', 'GAMES'], '#ffb52e'); Object.assign(this, { stun: 0, sunk: false, count: 0, pick: [0, 0], was: [false, false], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), firm: new Set() }); // firm: crates on the floor that have become solid
     this.land = this.P.world; this.worlds = maps.map((_, i) => new ArenaWorld(i)); this.map = -1; this.text = ''; this.build(); // map: the last one played here, so whoever is the host picks another
   }
   /* ---------- who is who ---------- */
