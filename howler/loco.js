@@ -33,8 +33,9 @@ export const TUNE = {
   slab: [0.3, 0.02, 0.21], slabLast: 3, slabMost: 2,       // and platforms (half sizes, seconds, how many at once)
   stride: { least: 0.8, last: 0.2, gap: 0.25, top: 6, lift: 0.8, shove: 1.5, leap: 2, cling: 0.5, more: 0.5, rise: 0.4 }, // a push along a wall: slowest hand, seconds it works, seconds between two, fastest run, speed up, up off the blue band, off the wall for sticky hands to leave it, how fast a push pulls them back to it, how much further they get than bare ones, and how much of a run goes up
   flap: [2.4, 4.2], soar: 0.5, glide: [1.2, 2.6],          // wings: how fast a weak and a strong flap go up, how much gravity is left, and how fast they come down with boards and without
-  fuel: { fly: 6, 'sticky-walls': 5, platforms: 5 },       // flaps, seconds on a wall and how many platforms, until the next time on real ground
+  fuel: { fly: 6, 'sticky-walls': 5, platforms: 5, 'banana-blaster': 2 }, // flaps, seconds on a wall, how many platforms and how many swings, until the next time on real ground
   arms: [1.8, 0.4, 2.6], ledge: 0.15,         // how many times as long arms are with one pair, what every other pair adds, and the most. And how near an edge sticky hands hold it: half as far again as the 10 cm a hand is wide
+  banana: { far: 12, fast: 45, tight: 0.7, least: 1.2, pull: 14, most: 26, damp: 1.5, top: 13 }, // how far it stretches, how fast, how much of that is left when it has pulled tight and at least, how hard it pulls for each metre and at most, what slows that down, and how fast it may make anybody
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ID = new Quaternion();
@@ -158,7 +159,7 @@ export class Player {
     this.winged = false; this.soar = false; // wings are on, and carrying the body since the last flap
     this.sticky = false; this.slabs = []; // the platforms that have not fallen yet
     this.stride = [0, 1].map(() => ({ arm: V(), t: 0, free: true })); this.pace = 0; this.near = 0; // pushes along walls: each hand's own, seconds until the next one counts, and how long sticky hands still count as running
-    this.many = {}; this.grab = [false, false]; this.ledge = [null, null]; // how many of each mod, which hands are closed to hold an edge, and what they hold: { s, p }
+    this.plus = {}; this.rope = null; /* how much stronger a mod was made, 0 to 0.5. And where the banana goes: see shoot() */ this.many = {}; this.grab = [false, false]; this.ledge = [null, null]; // how many of each mod, which hands are closed to hold an edge, and what they hold: { s, p }
     this.fuel = { ...TUNE.fuel }; this.floor = false; // what is left for the mods, and whether the body is on something other than its own platforms
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
@@ -166,11 +167,12 @@ export class Player {
   setYaw(a) { this.yaw = a; this.q.setFromAxisAngle(UP, a); }
   // hands restart at the head, so their next sweep can never begin inside something
   resetHands() { this.hands.forEach(h => h.copy(this.lastHead)); this.touching = [false, false]; this.ledge = [null, null]; }
-  full(mod) { return TUNE.fuel[mod] * Math.max(1, this.many[mod] || 1); } // every one of the same mod brings its own fuel
-  get armLength() { const [one, more, most] = TUNE.arms; return Math.min(most, one + more * Math.max(0, (this.many['long-arms'] || 1) - 1)); }
+  more(mod) { return 1 + (this.plus[mod] || 0); }
+  full(mod) { return TUNE.fuel[mod] * Math.max(1, this.many[mod] || 1) * (mod === 'sticky-walls' ? this.more(mod) : 1); } // every one of the same mod brings its own fuel
+  get armLength() { const [one, more, most] = TUNE.arms; return 1 + (Math.min(most, one + more * Math.max(0, (this.many['long-arms'] || 1) - 1)) - 1) * this.more('long-arms'); }
   spawn(p, yaw = 0) {
     this.setYaw(yaw); this.pos.set(0, 0, 0); this.pos.subVectors(p, this.toWorld(this.headL));
-    this.head.copy(p); this.lastHead.copy(p); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0);
+    this.rope = null; this.head.copy(p); this.lastHead.copy(p); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0);
     this.arms.forEach((a, i) => a.copy(this.arm(i))); this.avg.set(0, 0, 0); this.past.forEach(v => v.set(0, 0, 0)); this.resetHands();
   }
   // Player.Turn, but for snap turns: the rig swinging round the head is not counted as speed, and hands let go
@@ -196,13 +198,13 @@ export class Player {
   // a new platform under this point, if there is one left. It is soft at first: the body ignores it until it is clear of it, so it can never shove or trap anybody
   slab(at) {
     const W = this.world, [x, y, z] = TUNE.slab; if (!(this.fuel.platforms > 0)) return null; this.fuel.platforms--;
-    const s = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true, age: 0 }); W.extra.push(s); this.slabs.push(s);
+    const s = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true, age: 0, last: TUNE.slabLast * this.more('platforms') }); W.extra.push(s); this.slabs.push(s);
     if (this.slabs.length > TUNE.slabMost) { const old = this.slabs.shift(); W.extra = W.extra.filter(o => o !== old); }
     return s;
   }
   rot(dt) { // old platforms give way
     const W = this.world; for (const s of this.slabs) s.age += dt;
-    this.slabs = this.slabs.filter(s => s.age < TUNE.slabLast); W.extra = W.extra.filter(s => s.age < TUNE.slabLast);
+    this.slabs = this.slabs.filter(s => s.age < s.last); W.extra = W.extra.filter(s => s.crate || s.age < s.last);
   }
   harden() {
     for (const s of this.slabs) if (s.soft) s.soft = [0, 1, 2, 3, 4].some(k => distance(s, V().copy(this.head).setY(this.head.y - TUNE.bodyDrop * k / 4), V()) < TUNE.bodyR + 0.002);
@@ -212,14 +214,28 @@ export class Player {
   }
 
   step(dt) {
-    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); this.cling(); this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.run(dt); this.burn(dt);
+    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); this.cling(); this.stretch(dt); this.pull(dt); this.body(() => this.physics(dt)); this.update(dt); this.run(dt); this.burn(dt);
     if (!this.winged || this.grounded || this.touching.some(t => t)) this.soar = false;
   }
   // one flap of the wings, from 0 weak to 1 strong, and the way it pushes sideways. False when there is no board left to flap
   flap(strong, push = V()) {
-    const v = this.vel, [lo, hi] = TUNE.flap, was = Math.hypot(v.x, v.z); if (!this.winged || this.wet > 0.4 || !(this.fuel.fly > 0)) return false; this.fuel.fly--;
+    const v = this.vel, [lo, hi] = TUNE.flap.map(x => x * Math.sqrt(this.more('fly')) /* so high, not so fast */), was = Math.hypot(v.x, v.z); if (!this.winged || this.wet > 0.4 || !(this.fuel.fly > 0)) return false; this.fuel.fly--;
     v.x += push.x; v.z += push.z; const fast = Math.hypot(v.x, v.z), most = Math.max(was, 3); if (fast > most) { v.x *= most / fast; v.z *= most / fast; }
     v.y = Math.max(v.y, Math.min(hi, Math.max(0, v.y) + lo + (hi - lo) * strong)); this.soar = true; return true;
+  }
+  /* The banana: it stretches to what it points at, sticks there, pulls tight and the body swings on it until release(). One swing each time it sticks.
+     shortcut: it goes straight through whatever gets in between later, bend it round corners if that ever looks odd */
+  shoot(from, way) {
+    if (this.rope || !(this.fuel['banana-blaster'] > 0)) return false; const T = TUNE.banana, W = this.world, far = T.far * this.more('banana-blaster'), near = W.near, u = way.clone().normalize();
+    World.prototype.focus.call(W, from.clone().addScaledVector(u, far / 2), far / 2 + 0.5); const hit = W.cast(from, 0, u, far); W.near = near; // further than what is usually looked at, in the same place
+    this.rope = { p: hit ? hit.point : from.clone().addScaledVector(u, far), hit: !!hit && !hit.shape.slick, loose: !!hit && W.extra.includes(hit.shape), t: 0, wait: (hit ? hit.distance : far) / T.fast, on: false, len: 0 }; return true;
+  }
+  release() { this.rope = null; }
+  pull(dt) {
+    const r = this.rope, T = TUNE.banana; if (!r) return; const d = V().subVectors(r.p, this.head), far = d.length(); if ((r.t += dt) < r.wait) return;
+    if (!r.on) { if (!r.hit || !(this.fuel['banana-blaster'] > 0)) return; r.on = true; this.fuel['banana-blaster']--; r.len = Math.max(T.least, far * T.tight); } // one that missed hangs there until the trigger opens
+    if (r.loose && !this.world.extra.some(s => distance(s, r.p, V()) < 0.1)) return this.release(); // the platform or crate is gone
+    const over = far - r.len; if (over <= 0) return; d.divideScalar(far); const v = this.vel, was = Math.max(T.top, v.length()); v.addScaledVector(d, (Math.min(T.most, T.pull * over) + T.damp * Math.max(0, -v.dot(d))) * dt).clampLength(0, was); this.soar = false;
   }
   /* Pushes along the blue band, where no hand holds. Every hand can shove upwards, sticky ones more, and those also run: swung back along the wall they drive
      the body forward and a little up. All of it only for a moment: a hand has to leave the wall before it can push again, and both share one pace. One that only rests slides down */
@@ -239,12 +255,12 @@ export class Player {
   burn(dt) {
     const F = this.fuel, stuck = this.near > 0 || this.ledge.some(Boolean) && !this.floor, real = i => { const g = this.touching[i] && this.nearest(this.hands[i]); return g && g.n.y > 0.7 && !this.slabs.includes(g.s); };
     if (stuck) F['sticky-walls'] = Math.max(0, F['sticky-walls'] - dt);
-    const full = k => F[k] === this.full(k); if (!Object.keys(F).every(full)) for (const k in F) F[k] = !stuck && (this.floor || real(0) || real(1)) ? this.full(k) : Math.min(F[k], this.full(k));
+    const full = k => F[k] === this.full(k); if (!Object.keys(F).every(full)) for (const k in F) if (!(this.rope && k === 'banana-blaster')) /* or the first swing off the ground would be free */ F[k] = !stuck && (this.floor || real(0) || real(1)) ? this.full(k) : Math.min(F[k], this.full(k));
   }
 
   /* What Unity's rigidbody does between updates: gravity, then head ball and body capsule against the world */
   physics(dt) {
-    this.vel.y -= TUNE.gravity * (this.soar && this.vel.y < TUNE.flap[1] ? TUNE.soar : 1) * dt; /* wings carry a flap, not a fling */ this.grounded = this.floor = false; this.swim(dt); if (this.soar) this.vel.y = Math.max(this.vel.y, -TUNE.glide[this.fuel.fly > 0 ? 0 : 1]);
+    this.vel.y -= TUNE.gravity * (this.soar && this.vel.y < TUNE.flap[1] * Math.sqrt(this.more('fly')) ? TUNE.soar : 1) * dt; /* wings carry a flap, not a fling */ this.grounded = this.floor = false; this.swim(dt); if (this.soar) this.vel.y = Math.max(this.vel.y, -TUNE.glide[this.fuel.fly > 0 ? 0 : 1]);
     const n = Math.max(1, Math.ceil(this.vel.length() * dt / 0.05));
     for (let i = 0; i < n; i++) { this.sweep(this.vel.clone().multiplyScalar(dt / n)); this.bump(); this.bump(); }
   }

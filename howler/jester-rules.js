@@ -1,7 +1,7 @@
 /* What the Trickster may do and what it does, without any pictures: checking what he says, the car, and where a tunnel can be painted. */
 import { Vector3, Quaternion, Matrix4, MathUtils } from '../cubes/three.module.min.js';
-import { TUNE, distance } from './loco.js?v=10';
-import { where } from './shop.js?v=15';
+import { TUNE, distance } from './loco.js?v=11';
+import { where } from './shop.js?v=16';
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), Q = () => new Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), { clamp } = MathUtils, near = (dt, k) => 1 - Math.exp(-k * dt), SLAM = 1.6, TOP = 11; // how wide a slam is, and how fast the car
 export const CAR = 0.42; // the ball the car is for the physics

@@ -1,8 +1,8 @@
 /* What the mods look like: wooden arms, plank wings, slimy hands and the little box of planks, how each of them comes and goes,
    and every platform in the room. Only looks: nothing here is solid. One draw call for each kind of thing, and none while it is not there. */
 import * as T from '../cubes/three.module.min.js';
-import { INK, ink, merge } from './hats.js?v=5';
-import { TUNE } from './loco.js?v=10';
+import { INK, ink, merge } from './hats.js?v=6';
+import { TUNE } from './loco.js?v=11';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), DOWN = V(0, -1, 0), UP = V(0, 1, 0), { clamp } = T.MathUtils;
 const some = (a, b) => a + (b - a) * Math.random(), fling = k => V(some(-k, k), some(-k, k), some(-k, k)), spring = k => k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
@@ -76,11 +76,11 @@ export class Planks {
   update(dt) {
     this.wood.count = this.nails.count = 0;
     for (const o of this.list) {
-      o.age += dt; if (!o.mine && o.age > TUNE.slabLast + 0.5) o.gone = true; const grow = spring(Math.min(1, o.age / 0.3)), nail = clamp((o.age - 0.3) / 0.15, 0, 1);
+      o.age += dt; if (!o.mine && o.age > TUNE.slabLast * 1.5 + 0.5) o.gone = true; const grow = spring(Math.min(1, o.age / 0.3)), nail = clamp((o.age - 0.3) / 0.15, 0, 1);
       A.lerpVectors(o.from, o.p, Math.min(1, o.age / 0.15)); B.copy(o.q); S.setScalar(0.12 + 0.88 * grow);
       if (o.age < 0.3) B.multiply(Q().setFromAxisAngle(UP, (1 - grow) * 3));
       if (o.gone) { if (!o.drop && o.mine) this.thud(0.5); o.drop += dt; A.y -= 4.9 * o.drop ** 2; B.multiply(Q().setFromEuler(new T.Euler(o.drop * 0.9, 0, o.drop * 1.6))); }
-      else if (TUNE.slabLast - o.age < 0.5) { if (!o.creak) { o.creak = true; if (o.mine) this.thud(0.3); } A.y += Math.sin(o.age * 70) * 0.006; B.multiply(Q().setFromAxisAngle(V(0, 0, 1), Math.sin(o.age * 55) * 0.03)); } // it trembles before it gives way
+      else if ((o.s ? o.s.last : TUNE.slabLast) - o.age < 0.5 && (o.mine || o.age < TUNE.slabLast)) { if (!o.creak) { o.creak = true; if (o.mine) this.thud(0.3); } A.y += Math.sin(o.age * 70) * 0.006; B.multiply(Q().setFromAxisAngle(V(0, 0, 1), Math.sin(o.age * 55) * 0.03)); } // it trembles before it gives way
       put(this.wood, A, B, S, WHITE); if (nail > 0) put(this.nails, A.addScaledVector(E.copy(UP).applyQuaternion(B), (1 - nail) * 0.12), B, S, WHITE);
     }
     this.list = this.list.filter(o => o.drop <= 1); done(this.wood); done(this.nails);

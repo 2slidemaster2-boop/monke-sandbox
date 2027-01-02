@@ -1,14 +1,14 @@
 /* The Trickster's powers. He can only ask: every game checks his signature (key.js) and then, for itself, whether what he did could have happened to its own player.
    Nothing works during a game mode or on somebody in the shop, and everybody gets their normal self back when it is over, when he leaves or when a mode starts. */
 import * as T from '../cubes/three.module.min.js';
-import { distance } from './loco.js?v=10';
-import { where } from './shop.js?v=15';
-import { inDen, area } from './den.js?v=1';
-import { MODS, slapped } from './hats.js?v=5';
+import { distance } from './loco.js?v=11';
+import { where } from './shop.js?v=16';
+import { inDen, area } from './den.js?v=2';
+import { MODS, slapped } from './hats.js?v=6';
 import { Gate, unlock, sign } from './key.js?v=1';
-import { HAMMA, CARR, INSTANT, GLONG, TUNNEL, BOO, WAIT, LAST, WEARS, NOTHING, readState, readEvent, counts, knock, tall, free, Drive, painting, otherSide } from './jester-rules.js?v=1';
-import { Costume, flickers, spring, part, EYE, SEATS, MORPH, THREE_COLOURS } from './jester-look.js?v=1';
-import { JesterMenu } from './jester-menu.js?v=1';
+import { HAMMA, CARR, INSTANT, GLONG, TUNNEL, BOO, WAIT, LAST, WEARS, NOTHING, readState, readEvent, counts, knock, tall, free, Drive, painting, otherSide } from './jester-rules.js?v=2';
+import { Costume, flickers, spring, part, EYE, SEATS, MORPH, THREE_COLOURS } from './jester-look.js?v=2';
+import { JesterMenu } from './jester-menu.js?v=2';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), { clamp } = T.MathUtils, near = (dt, k) => 1 - Math.exp(-k * dt), clock = () => performance.now() / 1000;
 
@@ -57,12 +57,13 @@ export class Jester {
   /* ---------- his menu ---------- */
   key_() { if (!this.wears('panel') || this.blocked) return false; this.menu.open = !this.menu.open; return true; } // X
   mod(m) { return this.jester && !this.blocked && this.freed.has(m); }
-  rows() { const c = k => Math.ceil((this.cool[k] ?? -99) + WAIT[k] - clock()), on = is => [is, is ? 'ON' : 'OFF']; return this.menu.page ? [...MODS.map(m => on(this.freed.has(m))), this.tool === BOO && c('boo') > 0 ? [true, c('boo') + 's'] : on(this.tool === BOO)] : [1, 2, 3, 4, 5].map(i => i === INSTANT && this.tool === i && c('jump') > 0 ? [true, c('jump') + 's'] : on(this.tool === i)); }
+  rows() { const c = k => Math.ceil((this.cool[k] ?? -99) + WAIT[k] - clock()), on = is => [is, is ? 'ON' : 'OFF']; return this.menu.page ? [...MODS.slice(0, 4).map(m => on(this.freed.has(m))), this.tool === BOO && c('boo') > 0 ? [true, c('boo') + 's'] : on(this.tool === BOO)] : [1, 2, 3, 4, 5].map(i => i === INSTANT && this.tool === i && c('jump') > 0 ? [true, c('jump') + 's'] : on(this.tool === i)); }
   press(i) {
     if (clock() < (this.flip || 0) || i < 0) return; this.flip = clock() + 0.45; this.thud(0.5); this.buzz(this.hands[1], 1, 60); if (i > 4) { this.menu.page = 1 - this.menu.page; return; } if (!this.menu.page) return this.pick(i + 1); if (i === 4) return this.pick(BOO); const m = MODS[i]; if (!this.freed.delete(m)) this.freed.add(m);
   }
+  put_on(k, on) { if (on) this.has.add(k); else this.has.delete(k); this.store('howler-jester', JSON.stringify([...this.has])); } // here and at the screen next to the mirror
   take(k) { // from a stand in the playhouse
-    if (!this.jester || clock() < (this.flip || 0)) return; this.flip = clock() + 0.4; if (!this.has.delete(k)) this.has.add(k); this.store('howler-jester', JSON.stringify([...this.has])); this.thud(0.7, 0.15, 900); if (k === 'panel') { if (this.has.has(k)) { this.say('The jester menu is yours. X opens it'); this.jingle('up'); } else this.stop(); }
+    if (!this.jester || clock() < (this.flip || 0)) return; this.flip = clock() + 0.4; this.put_on(k, !this.has.has(k)); this.thud(0.7, 0.15, 900); if (k === 'panel') { if (this.has.has(k)) { this.say('The jester menu is yours. X opens it'); this.jingle('up'); } else this.stop(); }
   }
   zone() { const p = this.P.head; return inDen(p) ? area(p) === 'play' ? 'play' : 'vent' : where(p).shop ? 'shop' : 'forest'; }
   can(tool) { const z = this.zone(); return !this.blocked && this.jester && this.flat < 0 && (z === 'forest' || z === 'play' && (tool === HAMMA || tool === GLONG)); }
@@ -139,7 +140,7 @@ export class Jester {
     if (this.seat) { const k = this.known.get(this.seat.id), a = this.peers.get(this.seat.id); if (!k || k.s.tool !== CARR || !a || where(a.at.head.p).shop) this.getOut(); }
     // the others
     for (const [id, a] of this.peers) {
-      const k = this.known.get(id), s = !k || stopped ? { ...k && k.s, tool: 0, flicker: false, tunnel: null } : k.s, hidden = s.tool === BOO; let c = 0; if (k && k.role === 'jester') c = (k.suit ??= new Costume(this.sc, this.looks.bits)).update(dt, t, a.body, a.at, s); this.dress(a.body, a.at.head.p, c, stopped ? 1 : a.tall ??= 1, !hidden && !(s.flicker && flickers(t)));
+      const k = this.known.get(id), s = !k || stopped ? { ...k && k.s, tool: 0, flicker: false, tunnel: null } : k.s, hidden = s.tool === BOO; let c = 0; if (k && k.role) c = (k.suit ??= new Costume(this.sc, this.looks.bits)).update(dt, t, a.body, a.at, this.holder() === id ? { ...s, title: false } : this.gold(id) && a.title === 'maker' ? { ...s, maker: true } : s); /* the role was proven with a signature, see hear() */ this.dress(a.body, a.at.head.p, c, stopped ? 1 : a.tall ??= 1, !hidden && !(s.flicker && flickers(t)));
       a.tag.visible = !hidden; if (this.boo && this.boo.id === id) { this.boo.t += dt; if (this.boo.t > 0.5) this.boo = null; else { const f = V(0, 0, -1).applyQuaternion(this.HQ), u = Q().setFromRotationMatrix(new T.Matrix4().lookAt(f, V(), UP)), eye = f.clone().multiplyScalar(0.62 - 0.14 * spring(this.boo.t / 0.1)).add(me); a.body.g.visible = true; a.body.warp(1, 1, eye); a.body.pose(eye, u, [-1, 1].map(x => ({ p: V(x * 0.3, 0.05, 0.02).applyQuaternion(u).add(eye), q: u.clone().multiply(Q().setFromAxisAngle(V(1, 0, 0), 1.3)), curl: [0, 0.2, 0.2] })), 1, 1); } }
     }
     // me

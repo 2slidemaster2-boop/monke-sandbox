@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=10';
-import { shapes, bands } from './forest.js?v=10';
+import { World, box } from './loco.js?v=11';
+import { shapes, bands } from './forest.js?v=11';
 import design from './shop-design.js?v=2';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
@@ -20,6 +20,7 @@ const TOP = 5.25, SILL = 0.8, HEAD = 4.3, glazed = (x, z, long, turn, n, wide) =
   return [put('wall', 0, 0, long, SILL, 0.4, 'wood'), put('wall', 0, HEAD, long, TOP - HEAD, 0.4, 'wood'), ...Array.from({ length: n + 1 }, (_, i) => put('wall', -long / 2 + post / 2 + i * step, SILL, post, HEAD - SILL, 0.4, 'wood')),
     ...Array.from({ length: n }, (_, i) => -long / 2 + post + wide / 2 + i * step).flatMap(u => [put('space', u, SILL, wide, HEAD - SILL, 0.06), put('beam', u, SILL, 0.1, HEAD - SILL, 0.16, 'wood')])];
 };
+const [low1, high1, ...north] = glazed(-8.7, -10.85, 8.6, 0, 2, 3), END = north[2]; low1[1] -= 0.433; low1[4] -= 0.867; END[2] = 2; END[5] = HEAD - 2; // the last post stops above a way through
 // what the design needs to be a closed cave, in the same form as its pieces
 const isBed = p => p[10] === 'wood' && p[11] === '#969492'; // the computer's keyboard: drawn flat on the desk, higher than a howler's eyes
 const isVented = p => p[0] === 'wall' && (p[3] === 3.25 && p[1] === -2.5 || p[3] === 4.375); // the wall left of the settings gets a hole for the vent, and the one behind it gets thinner to make room. See den.js
@@ -35,14 +36,24 @@ const EXTRA = [
   // the trophy room and the corridor to it: roofs, ground under the floors, walls with windows, a plain wall towards the other rooms, and what is above the way in
   ['floor', -8.7, TOP, -2.85, 9.4, 0.5, 16, 0, 0, 0, 'wood'], ['floor', -1.55, 2.75, 5.25, 5.7, 0.5, 3.5, 0, 0, 0, 'wood'], ['floor', -6.15, 2.75, 5.95, 3.5, 0.5, 2.1, 0, 0, 0, 'wood'],
   ['floor', -8.7, -0.52, -2.85, 9.4, 0.5, 16, 0, 0, 0, 'stone'], ['floor', -3.3, -0.52, 5.25, 9.2, 0.5, 3.5, 0, 0, 0, 'stone'],
-  ...glazed(-13.2, -2.85, 16, 90, 4, 3), ...glazed(-8.7, -10.85, 8.6, 0, 2, 3), ...glazed(-10.2, 4.95, 5.6, 180, 1, 3.6),
+  ...glazed(-13.2, -4.75, 12.2, 90, 3, 3), low1, high1, ...north, ...glazed(-10.2, 4.95, 5.6, 180, 1, 3.6),
   ['wall', -4.2, 0, -3.05, 15.6, TOP, 0.4, 90, 0, 0, 'wood'], ['wall', -5.9, 2.75, 4.95, 3, TOP - 2.75, 0.4, 0, 0, 0, 'wood'], ['wall', -4.65, 0, 2.125, 2.55, 2.75, 0.5, 90, 0, 0, 'wood'], // the last one holds the mirror
   ...[-10.35, -7.95].map(x => ['beam', x, 1.8, 1.4, 0.03, TOP - 1.8, 0.03, 0, 0, 0, 'plain', '#2a2f31']), // the lanterns hang
   ...[[-11.45, 90, [-6.9, -4.8, -2.7]], [-8.75, 0, [-9.25]], [-5.85, -90, [-6.9, -4.8, -2.7]]].flatMap(([x, turn, spots]) => spots.flatMap(z => { // one for each of HATS in hats.js, on the ring of counters, all looking at the statue
     const a = turn * Math.PI / 180; return [['head', x, 1, z, 0.34, 0.62, 0.34, turn, 0, 0], ['button', x + Math.sin(a) * 0.465, 0.66, z + Math.cos(a) * 0.465, 0.62, 0.2, 0.1, turn, 0, 0]]; })),
   ['button', 2.35, 0.95, -8.91, 0.62, 0.2, 0.1, 0, 0, 0], // for the mod menu on the first stump, low enough for short arms on the floor
-  ...[-4.25, -5.25, -6.25, -7.25].map(z => ['button', -2.16, 0.42, z, 0.62, 0.2, 0.1, 90, 0, 0]), // one for each of MODS in hats.js, whose bars float above the stands. In front of the ledge, or hands would catch on it
-  ...[-8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
+  ...[-4.25, -5.25, -6.25, -7.25, -8.25].map(z => ['button', -2.16, 0.42, z, 0.62, 0.2, 0.1, 90, 0, 0]), // one for each of MODS in hats.js, whose bars float above the stands. In front of the ledge, or hands would catch on it
+  ['button', 3.5, 0.95, -8.91, 0.62, 0.2, 0.1, 0, 0, 0], ['button', -7.45, 0.66, -8.785, 0.62, 0.2, 0.1, 0, 0, 0], // the steam menu on the second stump, and its bundle next to the crown on the far table
+  // the room with the button, behind a doorway in the trophy room's west wall. See krillion.js
+  ['wall', -13.2, 0, 1.675, 0.65, TOP, 0.4, 90, 0, 0, 'wood'], ['wall', -13.2, 0, 4.275, 1.75, TOP, 0.4, 90, 0, 0, 'wood'], ['wall', -13.2, 2.3, 2.7, 1.4, TOP - 2.3, 0.4, 90, 0, 0, 'wood'],
+  ['floor', -15.83, -0.25, 2.9, 5.54, 0.25, 4.5, 0, 0, 0, 'plain', '#b9b4a8'], ['floor', -15.9, 2.75, 2.9, 5.4, 0.3, 4.5, 0, 0, 0, 'plain', '#d8d4c8'], ['wall', -18.45, 0, 2.7, 4.9, 2.75, 0.3, 90, 0, 0, 'plain', '#e9e5da'],
+  ...[0.8, 5.05].map(z => ['wall', -15.9, 0, z, 5.4, 2.75, 0.3, 0, 0, 0, 'plain', '#dedacd']), ['floor', -16.2, 0, 2.7, 0.5, 0.7, 0.5, 0, 0, 0, 'plain', '#3a4145'],
+  // and one that nobody is told about
+  ['veil', -4.833, 0, -10.85, 0.867, 2, 0.4, 0, 0, 0, 'wood'], ['floor', -4.833, 0, -10.63, 0.8, 0.012, 0.03, 0, 0, 0, 'plain', '#ffd36b'],
+  ['floor', -6.95, -0.25, -12.5, 5.4, 0.25, 3.66, 0, 0, 0, 'plain', '#2b2150'], ['floor', -6.95, 2.6, -12.55, 5.4, 0.3, 3.5, 0, 0, 0, 'plain', '#1d1638'], ['wall', -6.95, 0, -14.15, 5.4, 2.6, 0.2, 0, 0, 0, 'plain', '#3a2c6e'],
+  ...[-9.5, -4.35].map(x => ['wall', x, 0, -12.5, 3.3, 2.6, 0.2, 90, 0, 0, 'plain', '#33265f']), ['wall', -7.35, 0, -11, 4.17, 2.6, 0.1, 0, 0, 0, 'plain', '#33265f'],
+  ...Array.from({ length: 20 }, (_, i) => ['floor', -8.9 + i % 5, 0, -13.6 + Math.floor(i / 5) * 0.75, 0.9, 0.015, 0.65, 0, 0, 0, 'plain', ['#e8523f', '#3f8fe8', '#e8b13f', '#3fb86a'][(i + Math.floor(i / 5)) % 4]]),
+  ['stump', -7.9, 0, -13.2, 0.9, 0.8, 0.9, 0, 0, 0], ['player', -7.9, 0, -13.2, 1, 0.93, 0.74, 0, 0, 0, '', '#ffc62e'], ['lantern', -9.1, 0, -13.75, 0.3, 0.45, 0.3, 0, 0, 0], ['lantern', -4.75, 0, -13.75, 0.3, 0.45, 0.3, 0, 0, 0], ['text', -5.9, 0.75, -14.04, 1.6, 0.3, 0.05, 0, 0, 0, '', 'shhh, tell nobody'],
 ];
 export const pieces = [...design.pieces.filter(p => !isBed(p) && !isVented(p) && !(p[0] === 'text' && NOTES.includes(p[11]))), ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin, more]) => ({
   kind, skin, more, // more: a block's or a statue's colour, or the words of a text
@@ -53,7 +64,7 @@ export const pieces = [...design.pieces.filter(p => !isBed(p) && !isVented(p) &&
 export const solid = (p, half, q = new Quaternion()) => box(p.clone().applyQuaternion(TURN).add(PLACE), half, TURN.clone().multiply(q));
 const solids = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'head' ? V(0.9, 1, 0.9) : kind === 'player' ? V(0.45, 0.95, 0.55) : V(1, 1, 1)), q)); // 0.9: round ones, and a statue is mostly air
 export const grate = solid(V(-2.6, 0.475, 3.05), V(0.45, 0.475, 0.05)); // shut for everybody without an admin code
-export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = [...solids.filter(s => !buttons.includes(s)), grate]; // hands go through buttons, or a slap would throw you across the room
+export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = [...solids.filter((s, i) => !buttons.includes(s) && pieces[i].kind !== 'veil'), grate]; // hands go through buttons, or a slap would throw you across the room
 
 // the computer's keys, on the leaning keyboard: [what they type, columns, rows] in rows of 15 cm. u goes right, v goes up, seen by somebody in front of it. Hands go through these too
 const LEAN = 25 * Math.PI / 180, flat = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(V(0, 0, -1), V(-Math.cos(LEAN), Math.sin(LEAN), 0), V(Math.sin(LEAN), Math.cos(LEAN), 0))), middle = V(-1.137, 1.088, -1.42);
@@ -67,12 +78,13 @@ const DOOR = 5.2, [next, far] = shapes.filter(s => s.look === 'cliff').slice(19,
 const slice = (c, y, Y, thin) => Object.assign(box(V(0, 0, thin - c.half.z).applyQuaternion(c.q).add(c.p).setY((y + Y) / 2), V(c.half.x, (Y - y) / 2, thin), c.q), { look: 'cliff' }), top2 = c => c.p.y + c.half.y, base = c => c.p.y - c.half.y;
 const walls = [...shapes.filter(s => s.look === 'cliff' && ![cliff, next, far].includes(s)).flatMap(s => bands(s)), ...bands(part(6.5 - wide, 6.5 + wide, DOOR, top), DOOR, 1), ...bands(slice(next, DOOR, top2(next), THIN), DOOR), ...bands(slice(far, base(far), top2(far), 0.3))];
 shapes.splice(0, Infinity, ...shapes.filter(s => s.look !== 'cliff'), ...front, slice(next, low, DOOR, 0.3), ...walls);
-export const HOLE = [[-7.65, 6.7], [1, 6.7], [1, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5], [-4.25, -10.9], [-13.3, -10.9], [-13.3, 5.05], [-7.65, 5.05]].map(([x, z]) => V(x, 0, z).applyQuaternion(TURN).add(PLACE)); // no lawn here, it would show through the floors
+export const HOLE = [[-7.65, 6.7], [1, 6.7], [1, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -14.3], [-9.6, -14.3], [-9.6, -10.9], [-13.3, -10.9], [-13.3, 0.2], [-18.7, 0.2], [-18.7, 5.05], [-7.65, 5.05]].map(([x, z]) => V(x, 0, z).applyQuaternion(TURN).add(PLACE)); // no lawn here, it would show through the floors
 
 /* Where somebody is. trophy: in the trophy room or the corridor to it. shop: far enough in that only the shop can be touched, and its rooms can come into view.
    forest: the way out can still come into view. Both are true at the corner, so neither ever pops in. */
+export const secret = p => { const { x, y, z } = toShop(p); return x > -9.6 && x < -4.25 && y > -1 && y < 2.9 && z > -14.3 && z < -10.85; };
 export function where(p) {
-  const { x, y, z } = toShop(p), trophy = y > -1 && (x > -13.3 && x < -4.3 && y < 5.5 && z > -10.9 && z < 5 || x > -7.7 && x < 1.1 && y < 3 && z > 3.3 && z < 6.8), inside = trophy || x > -4.25 && x < 8.5 && y > -1 && y < 3 && z > -12.5 && z < 5.6;
+  const { x, y, z } = toShop(p), trophy = y > -1 && (secret(p) || x > -18.7 && x < -13.2 && y < 3.1 && z > 0.2 && z < 5.2 || x > -13.3 && x < -4.3 && y < 5.5 && z > -10.9 && z < 5 || x > -7.7 && x < 1.1 && y < 3 && z > 3.3 && z < 6.8), inside = trophy || x > -4.25 && x < 8.5 && y > -1 && y < 3 && z > -12.5 && z < 5.6;
   return { trophy, shop: inside, forest: !inside || x > 4.2 && z > 0.5 };
 }
 export class Land extends World {

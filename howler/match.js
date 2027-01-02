@@ -1,10 +1,10 @@
 /* "The Howler Games": the place and the rules. No drawing here, so it can be tested. One Match runs, on the host of the room; the others only ask for things
    with act(), and everybody draws what view() says. Nothing anybody sends is trusted: what they ask for is checked against where the host sees them. */
 import { Vector3 } from '../cubes/three.module.min.js';
-import { capsule, distance } from './loco.js?v=10';
-import { shapes as forest } from './forest.js?v=10';
-import { MODS } from './hats.js?v=5';
-import { maps, menuAt, ArenaWorld, CENTRE, LAVA, SPOTS } from './maps.js?v=2';
+import { capsule, distance } from './loco.js?v=11';
+import { shapes as forest } from './forest.js?v=11';
+import { MODS } from './hats.js?v=6';
+import { maps, menuAt, ArenaWorld, CENTRE, LAVA, SPOTS } from './maps.js?v=3';
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), A = V();
 // the start button, across from the Claude buddy

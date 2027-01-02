@@ -4,10 +4,10 @@
    There is one for the whole room. The client of whoever switched it on, the owner, runs it and is the only one that talks to the topic. The
    others just get told where it is and what it says (claim()), and never the code. */
 import * as T from '../cubes/three.module.min.js';
-import { Player, ball, box, capsule, distance } from './loco.js?v=10';
-import { shapes, PIT } from './forest.js?v=10';
-import { Land, where } from './shop.js?v=15';
-import { slapped } from './hats.js?v=5';
+import { Player, ball, box, capsule, distance } from './loco.js?v=11';
+import { shapes, PIT } from './forest.js?v=11';
+import { Land, where } from './shop.js?v=16';
+import { slapped } from './hats.js?v=6';
 import { Ears } from './ears.js?v=1';
 import { Voice } from './voice.js?v=2';
 

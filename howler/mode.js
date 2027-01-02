@@ -1,7 +1,7 @@
 /* What the game modes share: the sign that starts them, and one host that decides while everybody else asks and listens. See catch.js and tag.js. */
 import * as T from '../cubes/three.module.min.js';
-import { TUNE, World, box as solid, distance } from './loco.js?v=10';
-import { INK, ink, merge, slapped, MODS } from './hats.js?v=5';
+import { TUNE, World, box as solid, distance } from './loco.js?v=11';
+import { INK, ink, merge, slapped, MODS } from './hats.js?v=6';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), M = V(), clock = () => performance.now() / 1000;
 const TELL = 0.1, LOST = 6, REST = 10, ASLEEP = 6; // seconds: between two snapshots, without news before a match is given up, between two matches, and without a sign of life before somebody is not playing

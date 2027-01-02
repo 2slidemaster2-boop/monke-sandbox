@@ -1,7 +1,7 @@
 /* What the jester wears and uses, and everything about it that others can see. Only looks: the rules are in jester.js. */
 import * as T from '../cubes/three.module.min.js';
-import { INK, ink, merge } from './hats.js?v=5';
-import { headShape, faceMesh } from './howler.js?v=17';
+import { INK, ink, merge } from './hats.js?v=6';
+import { headShape, faceMesh } from './howler.js?v=18';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), X = V(1, 0, 0), Y = UP, Z = V(0, 0, 1), { clamp } = T.MathUtils, A = V(), B = V(), q = Q(), m = new T.Matrix4();
 export const RED = '#e8322e', BLUE = '#2b6fe8', YELLOW = '#ffc928', THREE_COLOURS = [YELLOW, BLUE, RED], spring = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2, part = (p, from, to) => clamp((p - from) / (to - from), 0, 1);
@@ -61,7 +61,13 @@ class Tunnel {
   dispose() { this.ends.forEach(o => { o.removeFromParent(); o.geometry.dispose(); }); this.mat.map.dispose(); this.mat.dispose(); }
 }
 
-let titled = null; const TITLE = () => titled ??= new T.SpriteMaterial({ map: sheet(640, 128, g => words(g, 'THE JESTER', 320, 66, 92)), transparent: true, fog: false });
+// the animated titles: many pictures in one, from the top left, which everybody's shares. Only fetched when somebody is near one
+class Reel {
+  constructor(file, cols, rows, ms) { Object.assign(this, { file, cols, rows, ms }); const m = this.map = new T.Texture(); m.colorSpace = T.SRGBColorSpace; m.magFilter = m.minFilter = T.NearestFilter; m.generateMipmaps = false; m.repeat.set(1 / cols, 1 / rows); }
+  step() { const { map, cols, rows } = this; if (!map.image) { const pic = map.image = new Image(); pic.onload = () => { map.needsUpdate = true; }; pic.src = 'signs/' + this.file; } const n = Math.floor(performance.now() / this.ms) % (cols * rows); map.offset.set(n % cols / cols, 1 - (Math.floor(n / cols) + 1) / rows); return map; }
+  get skin() { return this.mat ??= new T.SpriteMaterial({ map: this.map, transparent: true, fog: false }); }
+}
+export const TITLE = new Reel('jester-title.png', 12, 12, 90), MAKER = new Reel('maker-title.png', 9, 10, 80), EARLY = new Reel('early-title.png', 6, 8, 80), FOUND = new Reel('found-title.png', 6, 8, 80), STREAKER = new Reel('streaker-title.png', 6, 8, 70), KRILLION = new Reel('krillion-title.png', 6, 8, 80);
 const LINES = merge(Array.from({ length: 11 }, (_, i) => box(0.012 + i % 3 * 0.01, 0.55 + i * 7 % 5 * 0.13, 0.012, Math.sin(i * 2.4) * 0.1 * (1 + i % 4), 0.05 * (i % 5) - 0.1, Math.cos(i * 2.4) * 0.1 * (1 + i % 4), '#000000'))), BLACK = new T.MeshBasicMaterial({ color: '#000000', fog: false });
 
 // all of this for one howler. state: what the jester said, see readState in jester.js
@@ -71,7 +77,7 @@ export class Costume {
   hide(name) { if (this.things[name]) this.things[name].visible = false; }
   // at: { head: { p, q }, hands }, mine: it is the player's own body. Returns how much of a car it is
   update(dt, t, body, at, state, mine) {
-    const { tool, title, flicker, tunnel } = state, head = at.head.p; this.hammer = clamp(this.hammer + (tool === 1 ? dt / 0.8 : -dt / 0.25), 0, 1); this.car = clamp(this.car + (tool === 2 ? dt / MORPH : -dt / 0.8), 0, 1);
+    const { tool, title, maker, flicker, tunnel } = state, head = at.head.p; this.hammer = clamp(this.hammer + (tool === 1 ? dt / 0.8 : -dt / 0.25), 0, 1); this.car = clamp(this.car + (tool === 2 ? dt / MORPH : -dt / 0.8), 0, 1);
     if (this.hammer) {
       const o = this.thing('hammer', () => new T.Mesh(HAMMER, INK)), k = this.hammer, h = at.hands[1]; o.visible = true; o.position.copy(h.p); o.quaternion.copy(h.q).multiply(q.setFromAxisAngle(X, -0.87)).multiply(q.setFromAxisAngle(Y, (1 - k) ** 2 * 14)); o.scale.setScalar(Math.max(0.01, spring(k)));
       if (k < 1 && tool === 1) for (let i = 0; i < 2; i++) { const a = t * 11 + i * 3.1, r = 0.75 * (1 - k); this.bits.add(A.set(Math.cos(a) * r, 0.2 + k * 1.3, Math.sin(a) * r).applyQuaternion(o.quaternion).add(h.p), V(0, 0.6, 0), 0.5, 0.03, THREE_COLOURS[Math.random() * 3 | 0], '#ffffff', 0); } // a ring of confetti climbs up the handle
@@ -79,7 +85,7 @@ export class Costume {
     if (this.car) { this.auto ??= new Car(); if (!this.auto.g.parent) { this.scene.add(this.auto.g); this.auto.old.copy(head); } this.auto.g.visible = true; this.auto.update(this.car, mine && mine.p || A.copy(head).addScaledVector(B.set(0, 1, 0).applyQuaternion(at.head.q), -EYE).clone(), mine && mine.q || at.head.q, body.handColour, dt); } else if (this.auto) this.auto.g.visible = false;
     if (tool === 5) { const o = this.thing('bucket', () => new T.Mesh(BUCKET, TUBS)); o.visible = true; o.position.copy(at.hands[1].p); o.quaternion.identity(); } else this.hide('bucket');
     if (flicker) { const o = this.thing('lines', () => new T.Mesh(LINES, BLACK)), on = flickers(t); o.visible = on; o.position.copy(head).y -= 0.2; o.rotation.y = Math.floor(t * 6) * 1.3; } else this.hide('lines');
-    if (title && !mine && tool !== 6) { const o = this.thing('title', () => new T.Sprite(TITLE())); o.visible = true; o.scale.set(0.6, 0.12, 1); o.position.copy(head).y += 0.45 + Math.sin(t * 2) * 0.01; } else this.hide('title');
+    for (const [name, reel, wide, on] of [['title', TITLE, 0.95, title && !mine && tool !== 6], ['maker', MAKER, 1.056, maker && !mine]]) { if (!on) { this.hide(name); continue; } const o = this.thing(name, () => new T.Sprite(reel.skin)); o.visible = true; reel.step(); o.scale.set(wide, 0.507, 1); o.position.copy(head).y += 0.6 + Math.sin(t * 2) * 0.01; }
     if (tunnel || this.hole) { this.hole ??= new Tunnel(this.scene); this.hole.show(tunnel, t); }
     return this.car;
   }

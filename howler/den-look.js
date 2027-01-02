@@ -1,10 +1,10 @@
 /* Draws what is behind the vent (den.js), and makes the televisions show other places of the map. Nothing here costs anything while nobody is near. */
 import * as T from '../cubes/three.module.min.js';
-import { INK, ink, merge } from './hats.js?v=5';
-import { toShop, PLACE, TURN } from './shop.js?v=15';
-import { PIT } from './forest.js?v=10';
-import { parts, HIGH, VENT, TVS, DOOR, HALL, PLAY, STANDS, BLOCKS, PITBALLS, SWITCHES, ROOM, inWorld } from './den.js?v=1';
-import { HAT, sheet, colourful, rainbow, RED, BLUE, YELLOW, THREE_COLOURS } from './jester-look.js?v=1';
+import { INK, ink, merge } from './hats.js?v=6';
+import { toShop, PLACE, TURN } from './shop.js?v=16';
+import { PIT } from './forest.js?v=11';
+import { parts, HIGH, VENT, TVS, DOOR, HALL, PLAY, STANDS, BLOCKS, PITBALLS, SWITCHES, ROOM, inWorld } from './den.js?v=2';
+import { HAT, sheet, colourful, rainbow, TITLE, RED, BLUE, YELLOW, THREE_COLOURS } from './jester-look.js?v=2';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), C = new T.Color(), m = new T.Matrix4(), ONE = V(1, 1, 1), { clamp } = T.MathUtils, some = (a, b) => a + (b - a) * Math.random();
 const box = (w, h, d, x, y, z, c) => ink(new T.BoxGeometry(w, h, d).translate(x, y, z), c), ball = (r, x, y, z, c, n = 1) => ink(new T.IcosahedronGeometry(r, n).translate(x, y, z), c), cyl = (r, R, h, x, y, z, c, n = 12) => ink(new T.CylinderGeometry(R, r, h, n).translate(x, y, z), c);
@@ -88,7 +88,7 @@ export class DenLook {
     // lights, and what floats over the stands
     put(into, GLOW, ...Array.from({ length: 9 }, (_, i) => ink(new T.CylinderGeometry(0.75, 0.75, 0.06, 5).translate(mid.x + (i % 3 - 1) * 8, k.tall - 0.05, mid.z + ((i / 3 | 0) - 1) * 8), '#fff3c0')));
     const show = (o, i, dx, dz) => { o.position.copy(STANDS[i]).add(V(dx, 1.05, dz)); o.home = o.position.y; into.add(o); return o; }; this.orb = new T.Mesh(new T.IcosahedronGeometry(0.15, 2), own({})); this.show = [show(new T.Mesh(HAT, INK), 0, 0, 0.24), show(this.orb, 0, 0, -0.24)]; this.show[0].home -= 0.1;
-    const pieces = []; for (let i = 0; i < 20; i++) pieces.push(ink(new T.BoxGeometry(some(0.07, 0.12), some(0.07, 0.12), 0.02).rotateZ(some(-0.4, 0.4)).translate((i % 4 - 1.5) * 0.085, ((i >> 2) - 2) * 0.085, some(-0.012, 0.012)), THREE_COLOURS[i % 3])); this.show.push(show(new T.Mesh(merge(pieces), GLOW), 1, 0, 0), show(new T.Mesh(new T.PlaneGeometry(1, 0.2), PAPER({ map: sheet(640, 128, g => colourful(g, 'THE JESTER', 320, 66, 92)), transparent: true, side: T.DoubleSide })), 2, 0, 0));
+    const pieces = []; for (let i = 0; i < 20; i++) pieces.push(ink(new T.BoxGeometry(some(0.07, 0.12), some(0.07, 0.12), 0.02).rotateZ(some(-0.4, 0.4)).translate((i % 4 - 1.5) * 0.085, ((i >> 2) - 2) * 0.085, some(-0.012, 0.012)), THREE_COLOURS[i % 3])); this.show.push(show(new T.Mesh(merge(pieces), GLOW), 1, 0, 0), show(new T.Mesh(new T.PlaneGeometry(1.5, 0.8), PAPER({ map: TITLE.map, transparent: true, side: T.DoubleSide })), 2, 0, 0));
     this.plates = SWITCHES.map(o => { const wide = o.half.z * 2, map = sheet(Math.round(wide * 500), 110), mesh = new T.Mesh(new T.PlaneGeometry(wide, 0.22).rotateY(Math.PI / 2), PAPER({ map })); mesh.position.copy(o.p).x += o.half.x + 0.002; into.add(mesh); return { k: o.k, map, says: '' }; }); put(into, INK, ...SWITCHES.map(o => box(0.09, 0.25, o.half.z * 2 + 0.03, o.p.x, o.p.y, o.p.z, '#1b1426')));
     const names = ['COSMETICS', 'PANEL', 'TITLE']; names.forEach((n, i) => { const o = new T.Mesh(new T.PlaneGeometry(0.9, 0.18).rotateY(Math.PI / 2), PAPER({ map: sheet(640, 128, g => colourful(g, n, 320, 66, 96)), transparent: true })); o.position.copy(STANDS[i]).add(V(0.2, 1.62, 0)); into.add(o); });
   }
@@ -96,7 +96,7 @@ export class DenLook {
   update(dt, t, head, den, place, W, has, inShop) {
     this.group.visible = den || inShop; if (!this.group.visible) return this.tvs.sleep(); const { x, z } = toShop(head); this.group.position.y = PLACE.y + (den ? HIGH : 0); this.room.visible = den && place !== 'play'; this.hall.visible = den && place !== 'vent' && W.jester; this.play.visible = den && (place === 'play' || place === 'hall'); this.near.visible = !den || place === 'vent'; this.bend.visible = this.bendEnd.visible = !den;
     this.lift = clamp(this.lift + (W.open_ ? dt : -dt) / 1.2, 0, 1); this.grate.visible = !den || z < 6; this.grate.rotation.x = 1.9 * (1 - (1 - this.lift) ** 2); const wide = W.jester && den && Math.abs(x - DOOR.x) < 2.6 && Math.abs(z - DOOR.z) < 2.6; this.swing = clamp(this.swing + (wide ? dt : -dt) / 0.7, 0, 1); this.door.rotation.y = -1.75 * this.swing * this.swing * (3 - 2 * this.swing);
-    if (!this.play.visible) return; this.wader.value.copy(toShop(head)); this.wader.value.y -= HIGH + 0.35; this.show.forEach((o, i) => { o.rotation.y = i === 3 ? Math.PI / 2 + Math.sin(t) * 0.25 : t * 0.9 + i; o.position.y = o.home + Math.sin(t * 1.7 + i) * 0.04; }); this.orb.material.color.copy(rainbow(t));
+    if (!this.play.visible) return; this.wader.value.copy(toShop(head)); this.wader.value.y -= HIGH + 0.35; this.show.forEach((o, i) => { o.rotation.y = i === 3 ? Math.PI / 2 + Math.sin(t) * 0.25 : t * 0.9 + i; o.position.y = o.home + Math.sin(t * 1.7 + i) * 0.04; }); this.orb.material.color.copy(rainbow(t)); TITLE.step();
     for (const o of this.plates) { const on = has.has(o.k), says = { hat: 'HAT', rgb: 'RGB SKIN', panel: 'JESTER MENU', title: 'THE JESTER' }[o.k] + (on ? ' ON' : ' OFF'); if (says === o.says) continue; o.says = says; const g = o.map.g, { width: w, height: h } = g.canvas; g.fillStyle = on ? '#2c8a3d' : '#59656b'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; g.font = '900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(says, w / 2, h / 2 + 2, w - 20); o.map.needsUpdate = true; }
   }
 }

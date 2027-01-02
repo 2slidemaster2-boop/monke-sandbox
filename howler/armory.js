@@ -1,7 +1,7 @@
 /* The little room before a round of Infection: every mod hangs on two of its walls, for free, and a big button leads into the forest. */
 import * as T from '../cubes/three.module.min.js';
-import { World, box, distance } from './loco.js?v=10';
-import { MODS, merge, slapped } from './hats.js?v=5';
+import { World, box, distance } from './loco.js?v=11';
+import { MODS, merge, slapped } from './hats.js?v=6';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), AT = V(0, 100, 0), W = 5, D = 4, H = 3.2, M = V(); // half as wide, half as deep, and how high
 const wall = (x, y, z, w, h, d, look) => Object.assign(box(V(x, y, z).add(AT), V(w, h, d)), { look });
@@ -9,7 +9,7 @@ export const walls = [wall(0, -0.25, 0, W, 0.25, D, 'stone'), wall(0, H + 0.25, 
 export class Room extends World { constructor() { super(walls); } open() { return true; } depth() { return 0; } } // no ground under it, and no water
 export const seat = i => { const z = [-0.5, 0.5, -1.5, 1.5][i >> 2 & 3]; return { p: V([-1.2, 1.2, -3.6, 3.6][i & 3], 0.8, z).add(AT), yaw: z < 0 ? 0 : Math.PI }; }; // each row looks at the nearer wall
 // what can be slapped, the same on both walls: first one of each mod, then the way out. Hands go through these
-const X = [-3.3, -1.6, 1.6, 3.3], sides = f => [-1, 1].flatMap(f);
+const X = [-3.9, -2.6, -1.3, 1.6, 3.3], sides = f => [-1, 1].flatMap(f);
 export const targets = sides(s => [...X.map((x, k) => ({ k, solid: box(V(x, 0.7, s * (D - 0.35)).add(AT), V(0.39, 0.1, 0.1)) })), { k: MODS.length, solid: box(V(0, 0.7, s * (D - 0.2)).add(AT), V(0.55, 0.22, 0.05)) }]);
 
 export class Armory {
