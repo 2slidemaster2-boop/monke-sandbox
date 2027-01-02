@@ -25,9 +25,26 @@ a{color:#e8b13f}
 #hud img,#say img{display:block;height:14px}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffc}
 #say{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);padding:10px 14px;border-radius:6px;background:#1a2521e6}
+#pad,#hud,#say,#dot,#c{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#menu{touch-action:pan-y}
+#pad button{position:static;width:auto;min-width:48px;min-height:44px;margin:0;padding:0 12px;border-radius:24px;background:#1a2521a6;font-size:14px;touch-action:none}
+#pad button:active{background:#e8b13f;color:#1a2521}
+#stick{position:fixed;left:20px;bottom:24px;width:128px;height:128px;border-radius:50%;background:#1a252180;border:2px solid #f1ead966}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#f1ead9b3}
+#acts{position:fixed;right:16px;bottom:24px;width:156px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pad #acts button{min-height:56px;padding:0}
+#acts [data-key=Space]{grid-column:span 2}
+#acts [data-key=KeyF],#acts [data-key=mouse0]{grid-column:1}
+#tools,#slots{position:fixed;right:12px;top:56px;display:flex;gap:6px}
+#slots{top:106px}
+.touch #say{top:160px;bottom:auto;max-width:90%}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud" hidden><span id="who"></span><span id="state"></span><span id="buddy" hidden></span><span id="fuel" hidden></span></div><div id="dot" hidden></div><div id="say" role="status" hidden></div>
+<div id="pad" hidden><div id="stick"><div id="knob"></div></div>
+<div id="tools"><button data-key="KeyX">Mods</button><button data-key="KeyV">View</button><button data-key="KeyM">Mic</button><button data-key="Escape">Menu</button></div>
+<div id="slots" hidden><button data-key="Digit1">1</button><button data-key="Digit2">2</button><button data-key="Digit3">3</button><button data-key="Digit4">4</button><button data-key="Digit5">5</button></div>
+<div id="acts"><button data-key="KeyF" hidden>Flap</button><button data-key="KeyQ" hidden>Plank</button><button data-key="mouse0">Left hand</button><button data-key="mouse1">Right hand</button><button data-key="Space">Jump</button></div></div>
 <div id="menu"><div id="card">
 <h1><img src="signs/howler-forest.png" alt="Howler Forest"></h1>
 <p class="dim">Room: <b id="room"></b>. Add #name to the link for a private room.</p>
@@ -36,7 +53,7 @@ a{color:#e8b13f}
 <button id="play" class="main"><img src="signs/play-on-this-screen.png" alt="Play on this screen"></button>
 <button id="mic"></button>
 <p id="net" class="dim" role="status">Loading</p>
-<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: with Fly on, jump and swing both arms down to flap upwards, and back to go forward, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 6 flaps, 5 seconds of stronger pushes with Sticky walls (jump at a wall and push back along it with one hand after the other to run, even on the blue part) and 5 platforms, and all of it back when you stand on the ground. With Banana Blaster on, hold the right trigger: the banana in your hand stretches, sticks to what you point at and swings you until you let go, 2 times before you have to land. The Steam Menu starts empty: slap a mod on its shelf to put it in, hold a mod with your right grip to move it or to pull it out, and the cog opens colours, size and strength.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand (with Banana Blaster on, the left one shoots the banana and holds on), M mutes, X shows your mod menu (look at a mod and click to switch it, in the Steam Menu hold the right mouse button to move one), tap F to flap your wings, jump along a wall with Sticky walls on to run on it, press Q or E for a plank under your feet, click a button in the forest to press it, click the colour wheel in the shop to change your fur, click the screen next to the big mirror to change your hat and title, V shows your howler, Esc for this menu.</p>
+<p class="dim">VR: push off things with your hands to move, squeeze a trunk with both hands to climb, reach out and pull the water to swim, right stick turns, Y mutes, X shows your mod menu if you bought one in the shop: slap a mod with your right hand to switch it. Mods: with Fly on, jump and swing both arms down to flap upwards, and back to go forward, squeeze a grip for a broken plank under that hand, which falls after 3 seconds, or when you make a third. You get 6 flaps, 5 seconds of stronger pushes with Sticky walls (jump at a wall and push back along it with one hand after the other to run, even on the blue part) and 5 platforms, and all of it back when you stand on the ground. With Banana Blaster on, hold the right trigger: the banana in your hand stretches, sticks to what you point at and swings you until you let go, 2 times before you have to land. The Steam Menu starts empty: slap a mod on its shelf to put it in, hold a mod with your right grip to move it or to pull it out, and the cog opens colours, size and strength.<br>Keyboard: WASD walk, Space jump, in the well W swims where you look and Space goes up, hold a mouse button to reach with that hand (with Banana Blaster on, the left one shoots the banana and holds on), M mutes, X shows your mod menu (look at a mod and click to switch it, in the Steam Menu hold the right mouse button to move one), tap F to flap your wings, jump along a wall with Sticky walls on to run on it, press Q or E for a plank under your feet, click a button in the forest to press it, click the colour wheel in the shop to change your fur, click the screen next to the big mirror to change your hat and title, V shows your howler, Esc for this menu.<br>Phone: the stick walks, drag anywhere else to look, tap things to press them, hold a hand button to reach, grab or shoot with that hand. In the Steam Menu, hold Right hand and drag a mod to move it.</p>
 <p class="dim">Movement based on <a href="https://github.com/Another-Axiom/GorillaLocomotion">GorillaLocomotion</a>, © 2021 Another-Axiom, MIT License. Not affiliated with Gorilla Tag. Face photo by Terry Kearney, CC0. Signs drawn with <a href="https://fontstruct.com/fontstructions/show/2322110">Gorilla tag font</a> by Khristianw.</p>
 </div></div>
 <script src="../cubes/peerjs.min.js"></script>
@@ -201,7 +218,7 @@ function say(t) { sayT = 1.5 + t.split(' ').length / 2.3; sign($('say'), t); $('
 const P = new Player(new Den(PIT)), HD = P.head, HQ = Q(), VR = { on: false, init: false, turned: false, btn: false, menu: false, pull: false, grip: [false, false], sat: [false, false] };
 const spot = () => ({ p: V(), q: Q(), curl: [0, 0, 0], want: [0, 0, 0] });
 const hands = [0, 1].map(() => ({ ...spot(), rq: Q(), src: null, hit: false }));
-const me = new Howler(sc), keys = {}, modMenu = () => { if (J.key_()) planks.open = steam.open = false; else if (steamy()) steam.open = !steam.open; else if (kit().owned.has(MENU)) planks.open = !planks.open; }, steamy = () => kit() === wallet && wallet.menu === STEAM && wallet.owned.has(STEAM); let pitch = 0, playing = false, started = false, third = false;
+const me = new Howler(sc), keys = {}, modMenu = () => { if (J.key_()) planks.open = steam.open = false; else if (steamy()) steam.open = !steam.open; else if (kit().owned.has(MENU)) planks.open = !planks.open; }, steamy = () => kit() === wallet && wallet.menu === STEAM && wallet.owned.has(STEAM); let pitch = 0, playing = false, started = false, third = false, finger = null; // finger: the way to what a finger presses on a touch screen
 P.headL.set(0, 1, 0); P.spawn(SPAWN, 0);
 let colour = store('howler-colour'); if (!isColour(colour)) colour = ''; me.tint(colour);
 
@@ -235,7 +252,7 @@ function stepping(f, r, dt) {
 }
 let beat = 0, tapped = false, ahead_ = 0; const swing = new Flaps(), lastArm = [V(), V()];
 function flat(dt) {
-  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), tilt = Q().setFromAxisAngle(V(1, 0, 0), pitch);
+  const f = (keys.KeyW || 0) - (keys.KeyS || 0), r = (keys.KeyD || 0) - (keys.KeyA || 0), tilt = Q().setFromAxisAngle(V(1, 0, 0), pitch);
   P.headL.set(0, 1, 0); if (!steam.open) ahead_ = P.yaw; const still = clamp(Math.atan2(Math.sin(ahead_ - P.yaw), Math.cos(ahead_ - P.yaw)), -0.75, 0.75); ahead_ = P.yaw + still; // the steam menu stays where it is while the player looks around on it
   if (playing && P.wet > 0.4) { // swimming: towards the view, Space goes up and leaps out at the surface
     const want = V(r, 0, -f).applyQuaternion(tilt).applyQuaternion(P.q); if (keys.Space) want.y += 1;
@@ -327,7 +344,7 @@ function move(dt, fr) {
     if (!started) { view.position.add(V(0.9, 0.1, -1.6)); view.rotation.set(-0.05, 2.75, 0); } // the menu looks at your howler
     else if (third || J.car) { const back = (J.car ? V(0, 0.9, 3.4) : V(0.5, 0.35, 1.9)).applyAxisAngle(V(1, 0, 0), J.car ? Math.min(pitch, 0.2) : pitch), way = back.clone().applyQuaternion(P.q), hit = J.car && P.world.cast(HD, 0.1, way, way.length()); view.position.add(hit ? back.multiplyScalar(hit.distance / way.length()) : back); }
   }
-  me.firstPerson(VR.on || started && !third); hands.forEach((h, i) => { h.long = looks.armed ? P.long[i] : 1; }); me.pose(HD, HQ, hands, VO.mouth, dt); looks.update(dt, Object.fromEntries(MODS.map(m => [m, ownMod(m) || J.tool === GLONG && m === 'long-arms'])), HD, HQ); if (!VR.on && steam.p) steam.input(steam.aim(HD, V(0, 0, -1).applyQuaternion(HQ)), !!keys.steam0, !!keys.steam1);
+  me.firstPerson(VR.on || started && !third); hands.forEach((h, i) => { h.long = looks.armed ? P.long[i] : 1; }); me.pose(HD, HQ, hands, VO.mouth, dt); looks.update(dt, Object.fromEntries(MODS.map(m => [m, ownMod(m) || J.tool === GLONG && m === 'long-arms'])), HD, HQ); if (!VR.on && steam.p) steam.input(steam.aim(HD, finger || V(0, 0, -1).applyQuaternion(HQ)), !!keys.steam0, !!keys.steam1);
   const metal = steamy(), left_ = Object.fromEntries(Object.keys(P.fuel).map(m => [m, P.fuel[m] / P.full(m)])); steam.update(dt, performance.now() / 1000, metal && !J.wears('panel'), hands[0], VR.on ? P.long[0] : 1, left_);
   banana.update(dt, hands[1], ownBanana() ? P.rope ? { to: P.rope.p, stuck: P.rope.on, slack: P.rope.on ? P.rope.len - P.rope.p.distanceTo(HD) : 0 } : {} : null);
   planks.update(dt, kit().owned.has(MENU) && !metal, ...me.arm(0), hands[0], metal ? [] : places().map(i => [i, kit().owned.has(MODS[i]) ? kit().on.has(MODS[i]) ? 2 : 1 : 0]), VR.on ? P.long[0] : 1, Object.fromEntries(Object.keys(P.fuel).map(m => [m, P.fuel[m] * TUNE.fuel[m] / P.full(m)])));
@@ -472,8 +489,8 @@ const aimedKey = () => { const way = V(0, 0, -1).applyQuaternion(HQ); if (!where
 /* ---------- menu and keys ---------- */
 $('name').value = store('howler-name') || 'Howler ' + (10 + Math.random() * 89 | 0); $('net').textContent = 'Ready'; enter(); micSay(); addEventListener('hashchange', enter);
 function begin() { store('howler-name', myName()); pc.load(); audio(); started = true; enter(); }
-function menu(open) { playing = !open; $('menu').hidden = !open; $('dot').hidden = $('hud').hidden = open; if (open) for (const k in keys) keys[k] = false; }
-$('play').onclick = () => { begin(); menu(false); const p = $('c').requestPointerLock(); if (p) p.catch(() => {}); };
+function menu(open) { playing = !open; $('menu').hidden = !open; $('dot').hidden = $('hud').hidden = open; if (open) for (const k in keys) keys[k] = false; $('pad').hidden = open || !TOUCH || VR.on; fingers.clear(); finger = null; knob(0, 0); }
+$('play').onclick = () => { begin(); menu(false); if (TOUCH) return; const p = $('c').requestPointerLock(); if (p) p.catch(() => {}); };
 $('mic').onclick = micToggle;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !VR.on) menu(true); });
 addEventListener('keydown', e => {
@@ -484,6 +501,36 @@ addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blu
 const button = e => e.button === 2 ? 'mouse1' : 'mouse0';
 addEventListener('mousedown', e => { if (!playing) return; const way = V(0, 0, -1).applyQuaternion(HQ), joke = VR.on ? -1 : aimedJoke(); if (joke >= 0) return J.press(joke); if (!VR.on && steam.p === 1) { const at = steam.aim(HD, way), on = at && steam.over(at); if (on) { keys['steam' + (e.button === 2 ? 1 : 0)] = true; return; } } const mod = VR.on || steamy() ? -1 : aimedMod(); if (mod >= 0) return flipMod(mod); const key = VR.on ? -1 : aimedKey(); if (key >= 0) { typed(-1); return pc.press(letters[key].key, performance.now() / 1000); } if (!VR.on && where(HD).shop && wheel.click(HD, way)) return thud(0.4); if (!VR.on && where(HD).shop && closet.click(HD, way)) return; if (!VR.on && where(HD).trophy && krillion.click(HD, way)) return thud(0.6); if (!VR.on && inDen(HD)) { const k = aimedAt(SWITCHES.map(o => o.solid), 3); if (k >= 0) return take(k); } if (!VR.on && (tag.click(HD, V(0, 0, -1).applyQuaternion(HQ)) || [game, tag].some(m => m.post.click(HD, V(0, 0, -1).applyQuaternion(HQ))))) return; if (!VR.on && !e.button && (J.sit(HD, way) || J.fire())) return; if (!VR.on && !e.button && bang()) { keys.banana = true; if (!game.on) buddy.click(HD, way); return; } keys[button(e)] = true; if (!VR.on && !game.on) buddy.click(HD, V(0, 0, -1).applyQuaternion(HQ)); }); addEventListener('mouseup', e => { keys[button(e)] = keys['steam' + (e.button === 2 ? 1 : 0)] = false; if (!e.button) keys.banana = false; }); addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointermove', e => { if (!playing || !document.pointerLockElement) return; P.setYaw(P.yaw - e.movementX * 0.0025); pitch = clamp(pitch - e.movementY * 0.0025, -1.5, 1.5); });
+/* touch: fingers press the same keys and mouse buttons */
+const TOUCH = matchMedia('(pointer: coarse)').matches, fingers = new Map(), holding = k => [...fingers.values()].some(o => o.key === k);
+const press = (k, down) => dispatchEvent(k.startsWith('mouse') ? new MouseEvent(down ? 'mousedown' : 'mouseup', { button: k === 'mouse1' ? 2 : 0 }) : new KeyboardEvent(down ? 'keydown' : 'keyup', { code: k }));
+function knob(x, y) { $('knob').style.transform = `translate(${x * 36}px,${y * 36}px)`; }
+function steer(e) {
+  const b = $('stick').getBoundingClientRect(), d = V((e.clientX - b.x) / b.width * 2 - 1, (e.clientY - b.y) / b.height * 2 - 1).clampLength(0, 1); knob(d.x, d.y); if (d.length() < 0.2) d.set(0, 0, 0);
+  keys.KeyD = Math.max(0, d.x); keys.KeyA = Math.max(0, -d.x); keys.KeyS = Math.max(0, d.y); keys.KeyW = Math.max(0, -d.y);
+}
+const ray_ = e => V(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2, 0.5).unproject(view).sub(view.getWorldPosition(V())).setLength(4).add(view.getWorldPosition(V())).sub(HD).normalize(); // shortcut: aims 4 m ahead, so taps with View on are a bit off at other distances
+function poke(way, k) { const was = HQ.clone(); finger = way; HQ.setFromUnitVectors(V(0, 0, -1), way); press(k, true); HQ.copy(was); }
+function lift(k) { if (!holding(k)) press(k, false); else keys[k.replace('mouse', 'steam')] = false; } // finger stays: the next frame drops a mod there
+if (TOUCH) {
+  document.body.classList.add('touch');
+  addEventListener('touchstart', e => { if (!$('menu').contains(e.target)) e.preventDefault(); }, { passive: false }); // no scroll, zoom or made-up mouse clicks
+  addEventListener('pointerdown', e => {
+    if (!playing || VR.on) return; const b = e.target.closest('[data-key]'), o = { x: e.clientX, y: e.clientY, far: 0, at: performance.now() }; fingers.set(e.pointerId, o);
+    if (b) { o.key = b.dataset.key; if (o.key === 'mouse1' && steam.p === 1) return; return press(o.key, true); } if (e.target.closest('#stick')) { o.stick = true; return steer(e); }
+    const way = ray_(e), at = steam.p === 1 && steam.aim(HD, way); if (at && steam.over(at)) { o.steam = holding('mouse1') ? 'mouse1' : 'mouse0'; poke(way, o.steam); } // straight away, so bars and mods can be dragged. Right hand only changes what the finger does then
+  });
+  addEventListener('pointermove', e => {
+    const o = fingers.get(e.pointerId); if (!o || o.key) return; if (o.stick) return steer(e); if (o.steam) { finger = ray_(e); return; }
+    const x = e.clientX - o.x, y = e.clientY - o.y; o.x = e.clientX; o.y = e.clientY; o.far += Math.hypot(x, y); P.setYaw(P.yaw - x * 0.005); pitch = clamp(pitch - y * 0.005, -1.5, 1.5);
+  });
+  const up = e => {
+    const o = fingers.get(e.pointerId); if (!o) return; fingers.delete(e.pointerId); if (o.key) { if (!holding(o.key)) press(o.key, false); } else if (o.stick) { knob(0, 0); keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = 0; }
+    else if (o.steam) lift(o.steam); else if (e.type === 'pointerup' && o.far < 12 && performance.now() - o.at < 400) { poke(ray_(e), 'mouse0'); setTimeout(lift, 120, 'mouse0'); } // a tap is a short click
+  };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  setInterval(() => { const [flap, plank] = $('acts').children; flap.hidden = !ownMod('fly'); plank.hidden = !ownMod('platforms'); $('slots').hidden = !game.holding(0) && !game.holding(1); }, 250);
+}
 if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { $('vr').hidden = !ok; if (ok) $('play').className = ''; }).catch(() => {});
 $('vr').onclick = async () => {
   $('vr').disabled = true; let s = null;
@@ -494,7 +541,7 @@ $('vr').onclick = async () => {
   } catch (e) { if (s) s.end().catch(() => {}); $('net').textContent = 'VR did not start: ' + e.message; }
   $('vr').disabled = false;
 };
-function size() { if (ren.xr.isPresenting) return; ren.setSize(innerWidth, innerHeight, false); view.aspect = innerWidth / innerHeight; view.updateProjectionMatrix(); } addEventListener('resize', size); size();
+function size() { if (ren.xr.isPresenting) return; ren.setSize(innerWidth, innerHeight, false); view.aspect = innerWidth / innerHeight; view.fov = view.aspect < 1 ? 95 : 75; view.updateProjectionMatrix(); } addEventListener('resize', size); size();
 
 /* ---------- loop ---------- */
 function frame(dt, fr) {
