@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Make an admin code</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;padding:24px 16px;background:#1a2521;color:#f1ead9;font:17px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:auto}
+h1{font-size:28px;margin:0 0 8px}
+input,textarea,button{width:100%;box-sizing:border-box;padding:12px;border:0;border-radius:6px;font:inherit;background:#33463e;color:inherit}
+input,textarea{font-family:ui-monospace,Consolas,monospace}
+textarea{height:150px;resize:vertical;word-break:break-all}
+button{margin-top:10px;cursor:pointer}button:hover{background:#41594e}button.main{background:#e8b13f;color:#1a2521;font-weight:600}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dim{color:#b9c9b4;font-size:15px}code{background:#33463e;padding:2px 5px;border-radius:4px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Make an admin code</h1>
+<p>Think of a secret code. You type it on the computer in the shop to open the vent.</p>
+<label for="code">Your secret code</label><input id="code" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false">
+<p id="say" class="dim" role="status"></p>
+<button id="random">Think of one for me</button><button id="go" class="main" disabled>Make the text</button>
+<div id="done" hidden>
+<p>Write the code down somewhere safe. This page forgets it, and nobody can find it out again.</p>
+<label for="blob">Copy this text. It is safe to share, the code is not in it</label><textarea id="blob" readonly></textarea><button id="copy" class="main">Copy</button>
+<p class="dim">Paste it between the quotes in <code>howler/admins.js</code>, after <code>jester:</code> for the Trickster or <code>gamemaster:</code> for the gold name. Each of the two needs a code of its own.</p></div>
+</main><script type="module">
+import { make, tidy, weak, LEAST } from './key.js?v=1';
+const $ = i => document.getElementById(i), look = () => { const bad = weak($('code').value), t = tidy($('code').value); $('go').disabled = !!bad; $('done').hidden = true; $('say').textContent = !t ? `At least ${LEAST} letters and numbers. A few odd words are better than a name or a birthday.` : `On the computer you type: ${t}${bad ? '. ' + bad : ''}`; };
+$('code').oninput = look; look(); if (!globalThis.crypto?.subtle) $('say').textContent = 'This only works on https or localhost';
+$('random').onclick = () => { const r = crypto.getRandomValues(new Uint8Array(20)); $('code').value = Array.from({ length: 10 }, (_, i) => 'BDFGHJKLMNPRSTVZ'[r[i * 2] & 15] + 'AEIOUAEI'[r[i * 2 + 1] & 7]).join('').replace(/(.{4})(?=.)/g, '$1-'); look(); };
+$('go').onclick = async () => { $('go').disabled = true; $('say').textContent = 'Working'; try { $('blob').value = await make($('code').value); $('done').hidden = false; $('say').textContent = `On the computer you type: ${tidy($('code').value)}`; } catch (e) { $('say').textContent = e.message; } $('go').disabled = false; };
+$('copy').onclick = async () => { $('blob').select(); try { await navigator.clipboard.writeText($('blob').value); } catch (e) { document.execCommand('copy'); } $('copy').textContent = 'Copied'; };
+</script></body></html>

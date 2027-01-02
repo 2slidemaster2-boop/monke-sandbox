@@ -1,12 +1,12 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=14';
+import { pieces, PLACE, TURN } from './shop.js?v=15';
 import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5';
 import { TUNE } from './loco.js?v=10';
 import { PLANKS, TALL, THICK } from './menu.js?v=11';
 import { Mirror } from './mirror.js?v=3';
-import { Howler, headShape, dyes } from './howler.js?v=16';
+import { Howler, headShape, dyes } from './howler.js?v=17';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
@@ -98,12 +98,12 @@ async function words() {
 }
 
 export async function drawShop(wallet) {
-  const porch = new T.Group(), rooms = new T.Group(), lean = pieces.find(o => o.kind === 'sign').q, { ink: text, write, plain, number } = await words(), m = new T.Matrix4(), skull = ink(headShape(), '#c6cacc'), outside = space(); let sign, n = 0, hat = 0;
-  for (const g of [porch, rooms]) {
-    g.position.copy(PLACE).y += 0.005; g.quaternion.copy(TURN); // a hair above the grass
+  const porch = new T.Group(), rooms = new T.Group(), behind = new T.Group(), lean = pieces.find(o => o.kind === 'sign').q, { ink: text, write, plain, number } = await words(), m = new T.Matrix4(), skull = ink(headShape(), '#c6cacc'), outside = space(); let sign, n = 0, hat = 0;
+  for (const g of [porch, rooms, behind]) { // behind: where the vent runs (den.js), so not there for somebody who is in it
+    if (g === behind) rooms.add(g); else { g.position.copy(PLACE).y += 0.005; g.quaternion.copy(TURN); } // a hair above the grass
     const lots = new Map(), put = (mat, geo) => { lots.has(mat) || lots.set(mat, []); lots.get(mat).push(geo); };
     pieces.forEach((o, i) => {
-      if (o.porch !== (g === porch)) return;
+      if (g !== (o.porch ? porch : o.skin && o.p.z - o.size.z / 2 >= 3.5 ? behind : rooms)) return;
       const size = o.size.clone().addScalar(i * 2e-4); m.compose(o.p, o.q, size); // each piece a hair bigger than the one before, or overlapping ones flicker
       if (o.skin === 'plain') return put(INK, ink(CUBE.clone(), o.more || '#ffffff').applyMatrix4(m));
       if (o.skin) return put(o.more ? dyed(LOOKS[o.skin], o.skin, o.more) : LOOKS[o.skin], box(...o.size, o.skin).geometry.applyMatrix4(m));
@@ -162,7 +162,7 @@ export async function drawShop(wallet) {
       return [plain(new T.BoxGeometry(...o.size), says[i]), ...face.map(g => g.translate(0, 0, o.size.z / 2 + 0.003))].map(g => g.applyMatrix4(m.compose(o.p, o.q, ONE)));
     })]);
   }
-  return { porch, rooms, mirror, menu: mine, update(t, trophy) { if (outside.visible = trophy) outside.turn(t); // no other room can see it
+  return { porch, rooms, behind, mirror, menu: mine, update(t, trophy) { if (outside.visible = trophy) outside.turn(t); // no other room can see it
     sign.quaternion.copy(lean).multiply(SWAY.setFromAxisAngle(FRONT, Math.sin(t * 1.3) * 0.025)); if (rooms.visible) refresh(t), menus.forEach((o, i) => { o.rotation.y = t * 0.8 + i * 2; }), bars.forEach((o, i) => { o.rotation.y = t * 0.8 + i; o.position.y = 1.15 + Math.sin(t * 1.6 + i) * 0.04; }); } };
 }
 const ONE = new T.Vector3(1, 1, 1), SWAY = new T.Quaternion(), FRONT = new T.Vector3(0, 0, 1);

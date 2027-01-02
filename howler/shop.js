@@ -9,7 +9,7 @@ const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is
 const cliff = shapes.filter(s => s.look === 'cliff')[18]; // ahead of the start and a little left, with nothing growing in front
 export const TURN = cliff.q.clone().multiply(new Quaternion(0, 1, 0, 0));
 export const PLACE = V(-6.5, 0, cliff.half.z - FACE).applyQuaternion(TURN).add(cliff.p).setY(0);
-const toShop = p => p.clone().sub(PLACE).applyQuaternion(TURN.clone().invert());
+export const toShop = p => p.clone().sub(PLACE).applyQuaternion(TURN.clone().invert());
 
 // the user's notes to the builder, written in the design. What they ask for is built below and in shop-look.js, so the notes themselves are not
 const NOTES = ['too lazy to do the walls,but what i want', 'is like windows showing outer-space', 'Hand reaching up with trophy', 'with the low-poly face'];
@@ -22,7 +22,9 @@ const TOP = 5.25, SILL = 0.8, HEAD = 4.3, glazed = (x, z, long, turn, n, wide) =
 };
 // what the design needs to be a closed cave, in the same form as its pieces
 const isBed = p => p[10] === 'wood' && p[11] === '#969492'; // the computer's keyboard: drawn flat on the desk, higher than a howler's eyes
+const isVented = p => p[0] === 'wall' && (p[3] === 3.25 && p[1] === -2.5 || p[3] === 4.375); // the wall left of the settings gets a hole for the vent, and the one behind it gets thinner to make room. See den.js
 const EXTRA = [
+  ['wall', -3.525, 0, 3.25, 0.95, 2.75, 0.5, 0, 0, 0, 'wood'], ['wall', -1.575, 0, 3.25, 1.15, 2.75, 0.5, 0, 0, 0, 'wood'], ['wall', -2.6, 0.95, 3.25, 0.9, 1.8, 0.5, 0, 0, 0, 'wood'], ['wall', -2.95, 0, 4.675, 2.9, 2.75, 0.15, 0, 0, 0, 'wood'],
   ['floor', -1.158, 0.993, -1.42, 0.7, 0.1, 1.9, 0, 0, -25, 'wood', '#969492'], ['floor', -1.35, 1, -1.42, 0.2, 0.1, 1.8, 0, 0, 0, 'plain', '#2a2f31'], ['floor', -1.59, 0.95, -0.975, 0.34, 0.07, 0.1, 0, 0, 0, 'plain', '#000000'], // so it leans towards a step to stand on, with a lower one next to it. And what holds it up, and a bit more cable
   ['floor', -0.7, 0, -1.42, 0.7, 0.7, 2, 0, 0, 0, 'wood'], ['floor', -0.7, 0, -0.22, 0.7, 0.35, 0.4, 0, 0, 0, 'wood'],
   ['floor', 6.125, 2.75, 3.5, 4.25, 0.5, 6, 0, 0, 0, 'stone'], ['floor', -0.125, 2.75, 0.125, 8.25, 0.5, 6.75, 0, 0, 0, 'stone'], ['floor', 2.125, 2.75, -7.875, 12.75, 0.5, 9.25, 0, 0, 0, 'stone'], // roof
@@ -42,15 +44,16 @@ const EXTRA = [
   ...[-4.25, -5.25, -6.25, -7.25].map(z => ['button', -2.16, 0.42, z, 0.62, 0.2, 0.1, 90, 0, 0]), // one for each of MODS in hats.js, whose bars float above the stands. In front of the ledge, or hands would catch on it
   ...[-8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
 ];
-export const pieces = [...design.pieces.filter(p => !isBed(p) && !(p[0] === 'text' && NOTES.includes(p[11]))), ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin, more]) => ({
+export const pieces = [...design.pieces.filter(p => !isBed(p) && !isVented(p) && !(p[0] === 'text' && NOTES.includes(p[11]))), ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin, more]) => ({
   kind, skin, more, // more: a block's or a statue's colour, or the words of a text
   size: V(w, h, d), p: V(x, (kind === 'player' ? 0.8 : y) + h / 2, z), // the statue was drawn floating above its stump
   q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
   porch: z > 0.5 && x > 2, // can be seen from the forest
 }));
-const solid = (p, half, q = new Quaternion()) => box(p.clone().applyQuaternion(TURN).add(PLACE), half, TURN.clone().multiply(q));
+export const solid = (p, half, q = new Quaternion()) => box(p.clone().applyQuaternion(TURN).add(PLACE), half, TURN.clone().multiply(q));
 const solids = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'head' ? V(0.9, 1, 0.9) : kind === 'player' ? V(0.45, 0.95, 0.55) : V(1, 1, 1)), q)); // 0.9: round ones, and a statue is mostly air
-export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = solids.filter(s => !buttons.includes(s)); // hands go through buttons, or a slap would throw you across the room
+export const grate = solid(V(-2.6, 0.475, 3.05), V(0.45, 0.475, 0.05)); // shut for everybody without an admin code
+export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = [...solids.filter(s => !buttons.includes(s)), grate]; // hands go through buttons, or a slap would throw you across the room
 
 // the computer's keys, on the leaning keyboard: [what they type, columns, rows] in rows of 15 cm. u goes right, v goes up, seen by somebody in front of it. Hands go through these too
 const LEAN = 25 * Math.PI / 180, flat = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(V(0, 0, -1), V(-Math.cos(LEAN), Math.sin(LEAN), 0), V(Math.sin(LEAN), Math.cos(LEAN), 0))), middle = V(-1.137, 1.088, -1.42);

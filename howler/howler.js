@@ -295,6 +295,7 @@ const isMitt = (_, i, all) => mitts.includes(geo.attributes.skinIndex.getX(all[i
 for (const n in geo.attributes) bare.setAttribute(n, geo.attributes[n]);
 glove.setIndex([...geo.index.array].filter(isMitt)); bare.setIndex([...geo.index.array].filter((...a) => !isMitt(...a)));
 
+export const faceMesh = () => new THREE.Mesh(face.geometry, face.material.clone());
 export class Howler {
   constructor(scene) {
     this.g = root.clone(true); this.mouth = 0; this.yaw = null; this.b = []; this.wrists = [V(), V()];
@@ -303,17 +304,18 @@ export class Howler {
     this.face = new THREE.Mesh(face.geometry, face.material.clone()); this.face.frustumCulled = false; this.b[at.head].add(this.face);
     this.b[at.body].scale.setScalar(SIZE); at.arms.forEach(m => this.b[m.hand].scale.setScalar(HAND)); this.firstPerson(false); scene.add(this.g);
   }
-  wear(i) { // a place in HATS, or -1
+  wear(i) { // a place in HATS, or -1, or a shape of its own
     if (i === this.worn) return; this.worn = i; if (this.hat) this.hat.removeFromParent();
-    this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, this.spirit ? MIST : INK) : null; if (this.hat) this.b[at.head].add(this.hat);
+    const shape = i && i.isBufferGeometry ? i : HATS[i] && HATS[i].geo; this.hat = shape ? new THREE.Mesh(shape, this.spirit ? MIST : INK) : null; if (this.hat) this.b[at.head].add(this.hat);
   }
   get handColour() { return this.colour || TAN; }
   tint(colour) { // the fur in another colour, or '' for its own. The sixth tile, bare skin, stays as it is
-    if (colour === this.colour) return; this.colour = colour; if (colour) { this.dye ??= { value: new THREE.Color() }; this.dye.value.set(colour); this.own ??= dyes(fur.clone(), fur, this.dye, MEAN, 'vTile < 4.5'); } this.paint();
+    if (colour === this.colour) return; if (colour && this.colour) { this.colour = colour; this.dye.value.set(colour); return; } this.colour = colour; if (colour) { this.dye ??= { value: new THREE.Color() }; this.dye.value.set(colour); this.own ??= dyes(fur.clone(), fur, this.dye, MEAN, 'vTile < 4.5'); } this.paint();
   }
   ghost(on) { if (on !== !!this.spirit) { this.spirit = on; this.paint(); } } // see-through, for who is out of the game
   infect(on) { if (on !== !!this.sick) { this.sick = on; this.paint(); } }
   paint() { const s = !!this.spirit, f = this.face.material; this.skin.material = s ? MIST : this.sick ? LAVA : this.colour ? this.own : fur; f.color.set(this.sick ? '#ff6a4a' : '#ffffff'); f.transparent = s; f.opacity = s ? 0.4 : 1; f.alphaTest = s ? 0.2 : 0.5; f.needsUpdate = true; if (this.hat) this.hat.material = s ? MIST : INK; }
+  warp(wide, tall, at) { this.g.scale.set(wide, tall, wide); this.g.position.set(at.x * (1 - wide), at.y * (1 - tall), at.z * (1 - wide)); } // squashed or shrunk towards this point
   gloved(on) { this.skin.geometry = on ? bare : geo; }
   glove(material) { const o = new THREE.SkinnedMesh(glove, material); o.frustumCulled = false; this.g.add(o); o.bind(this.skin.skeleton, new THREE.Matrix4()); return o; }
   limb(i) { return [at.arms[i].upper, at.arms[i].fore].map(n => this.b[n]); }

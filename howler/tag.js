@@ -3,7 +3,7 @@
 import * as T from '../cubes/three.module.min.js';
 import { Player, capsule } from './loco.js?v=10';
 import { shapes, PIT, SPAWN } from './forest.js?v=10';
-import { Land, where } from './shop.js?v=14';
+import { Land, where } from './shop.js?v=15';
 import { Mode } from './mode.js?v=2';
 import { isId, int, rows, seg, SPOTS } from './match.js?v=5';
 import { MENU, MODS } from './hats.js?v=5';

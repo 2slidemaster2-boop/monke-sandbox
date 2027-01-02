@@ -1,5 +1,5 @@
 /* Direct player-to-player rooms over PeerJS, the same way cubes/ does it, but with room names of its own. */
-export function directRoom(code,ME){const KEYS=['a','m','c'],HOST='howler-forest-v1-'+code,id=ME,OPT=window.PEER_OPTS||{},mine={},them=new Map(),cons=new Map();const room={why:'',onAsk:null,onTold:null};let peer=null,up=null,on=false,hosting=false,turn=0;
+export function directRoom(code,ME){const KEYS=['a','m','c','q','j']/* q, j: see key.js */,HOST='howler-forest-v1-'+code,id=ME,OPT=window.PEER_OPTS||{},mine={},them=new Map(),cons=new Map();const room={why:'',onAsk:null,onTold:null};let peer=null,up=null,on=false,hosting=false,turn=0;
  const okId=i=>typeof i==='string'&&/^[a-z0-9]{4,12}$/.test(i)&&i!==id,merge=(i,s)=>{if(!okId(i)||!s||typeof s!=='object')return false;let o=them.get(i);if(!o){if(them.size>=15)return false;them.set(i,o={})}for(const k of KEYS)if(k in s){if(s[k]===null)delete o[k];else if(JSON.stringify(s[k]).length<4000)o[k]=s[k]}return true};
  const pick=s=>Object.fromEntries(KEYS.filter(k=>k in s).map(k=>[k,s[k]]));
  const tell=(c,m)=>{if(c&&c.open)try{c.send(m)}catch(e){}},all=(m,not)=>{for(const c of cons.values())if(c!==not)tell(c,m)},gone=(c)=>{if(!cons.delete(c.peer))return;if(c.pid){them.delete(c.pid);all({t:'x',id:c.pid})}};

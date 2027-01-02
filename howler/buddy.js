@@ -6,7 +6,7 @@
 import * as T from '../cubes/three.module.min.js';
 import { Player, ball, box, capsule, distance } from './loco.js?v=10';
 import { shapes, PIT } from './forest.js?v=10';
-import { Land, where } from './shop.js?v=14';
+import { Land, where } from './shop.js?v=15';
 import { slapped } from './hats.js?v=5';
 import { Ears } from './ears.js?v=1';
 import { Voice } from './voice.js?v=2';

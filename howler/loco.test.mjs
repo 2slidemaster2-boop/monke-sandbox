@@ -4,19 +4,25 @@ import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
 import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=10';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=10';
-import { Computer, isColour } from './computer.js?v=2';
-import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=14'; // also cuts the doorway into the cliff
+import { Computer, isColour } from './computer.js?v=3';
+import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=15'; // also cuts the doorway into the cliff
 import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=2';
 import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=5';
-import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=4';
+import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=5';
 import { walls, Room, seat, targets } from './armory.js?v=1';
 import { Mode } from './mode.js?v=2';
 import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=4';
-import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=16';
+import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=17';
 import { advance, MARKS, PLANKS } from './menu.js?v=11';
 import { behind } from './mirror.js?v=3';
 import { sentences } from './voice.js?v=2';
 import { tidy } from './ears.js?v=1';
+import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=1';
+import { Gate, make as newCode, unlock, sign, nonce } from './key.js?v=1';
+import { ADMINS } from './admins.js?v=1';
+import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=1';
+import { Wheel, mix, unmix } from './wheel.js?v=1';
+import { toShop } from './shop.js?v=15';
 import { HATS, GOODS, MENU, MODS, price, LINES, Wallet, isHat, slapped } from './hats.js?v=5';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
@@ -293,9 +299,8 @@ buttons.forEach((b, i) => {
 // the computer: nothing changes before ENTER, lengths are capped, and only real colours count
 { const is = { name: 'Howler 42', colour: '', room: 'lobby', status: '', mic: 'OFF' }, did = [], pc = new Computer({ now: () => is, set: (...a) => did.push(a) }), type = (...list) => list.forEach(k => pc.press(k, 0));
   type(...Array(20).fill('DEL'), ...'BOB', 'SPACE', ...'THEMONKEYKING'); assert.equal(did.length, 0); type('ENTER'); assert.deepEqual(did.pop(), ['NAME', 'BOB THEMONKEYK']);
-  type('>', 'ENTER'); assert.deepEqual(did.pop(), ['COLOR', '']); type('R', '9', '0', 'B', '5', 'X', 'ENTER'); assert.deepEqual(did.pop(), ['COLOR', '#ff008e']); type('9', 'DEL', 'ENTER'); assert.deepEqual(did.pop(), ['COLOR', '']);
   type('>', ...'AB', 'SPACE', ...'-7CDEFGHIJKLMN', 'ENTER'); assert.deepEqual(did.pop(), ['ROOM', 'AB-7CDEFGHIJ']); type('ENTER'); assert.deepEqual(did.pop(), ['ROOM', '']);
-  type('>', '3', '7', 'ENTER'); assert.deepEqual(did.pop(), ['MIC', 'PUSH TO TALK']); type('>'); assert.equal(pc.page, 'NAME'); type('<'); assert.equal(pc.page, 'MIC');
+  type('>', '3', '7', 'ENTER'); assert.deepEqual(did.pop(), ['MIC', 'PUSH TO TALK']); type('>', 'A', 'B', 'C', 'SPACE', 'Q'); assert.equal(pc.page, 'CODE'); type('ENTER'); assert.deepEqual(did.pop(), ['CODE', 'ABC Q']); assert.equal(pc.draft, '', 'a code does not stay on the screen'); type('>'); assert.equal(pc.page, 'NAME'); type('<'); assert.equal(pc.page, 'CODE'); type('>');
   // a howler on the step reaches every key with a hand of its own, one smack is one letter, and a resting or sliding hand types nothing more
   p = new Player(world); p.headL.set(0, 1, 0); rest(p); let t = 0; const said = [], go = (k, i, to) => run(p, k, () => { p.handL[i].lerp(to ? to.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(i ? 0.25 : -0.25, 1.1, 0), 0.35); said.push(pc.touch(i, keys.map(o => distance(o.solid, p.hands[i], n)), t += dt)); });
   for (const k of keys) { const at = local(k.solid.p), over = k.solid.p.clone().setY(k.solid.p.y + 0.25); p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, 1.1, 0)); p.spawn(inShop(-0.5, 1.3, Math.min(-0.65, Math.max(-2.2, at.z))), Math.PI / 2 + 2 * Math.acos(TURN.w) * Math.sign(TURN.y)); const i = k.u > 0 ? 1 : 0; go(40, i); assert.ok(p.head.y > 1.1 && p.head.y < 1.35, 'not standing on the step'); said.length = 0; go(40, i, over); go(30, i, k.solid.p); go(30, i, over); assert.deepEqual(said.filter(Boolean), [k.key], 'key ' + k.key); }
@@ -471,4 +476,35 @@ for (let round = 0; round < 42; round++) {
 console.log({ shopSpots: seen.size, visits, shopHead, shopHand }); assert.ok(shopHead > 0.05 && shopHand > 0, 'tunnelled in the shop');
 // a WebXR orientation is not a three Quaternion: multiplying by it gives NaN, which hid the whole avatar in VR
 assert.doesNotMatch(readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /ultiply\([^()]*\.transform\.orientation/, 'copy the orientation into a Quaternion first');
+/* ---------- the vent, the codes and the jester ---------- */
+{ // the vent is shut without a code, the jester's door without his, and nobody gets out of there
+  const w = new Den(PIT), walk = (open, jester) => { w.open_ = open; w.jester = jester; const P = new Player(w); P.headL.set(0, 1, 0); P.spawn(inWorld(-2.6, 0.6, 1.5), 0);
+    for (const [x, z] of [[-2.6, 4.1], [2.95, 4.1], [2.95, 9], [1, 11.2], [-5, 11.2], [-16, 11.2], [-16, 16], [-24, 16], [-29, 8.3], [-34.5, 8.4], [-34.5, 19], [-31, 19], [-25, 19]]) { let t = 0; for (; t < 900; t++) { const at = toShop(P.head); if (Math.hypot(x - at.x, z - at.z) < 0.25) break; const g = inWorld(x, 0, z).sub(P.head).setY(0).normalize().multiplyScalar(3.5), k = 1 - Math.exp(-14 / 60); P.vel.x += (g.x - P.vel.x) * k; P.vel.z += (g.z - P.vel.z) * k; P.handL.forEach((h, i) => h.set(i ? 0.24 : -0.24, 0.7, -0.08)); if (P.grounded && t % 60 === 59) P.vel.y = 5; P.step(1 / 60); const y = w.hop(P.head); if (y) shift(P, y); } if (t === 900) break; } return inDen(P.head) ? area(P.head) : 'shop'; };
+  assert.deepEqual([walk(false, false), walk(true, false), walk(true, true)], ['shop', 'room', 'play']);
+  for (const reach of [1, 1.6, TALL]) { const P = new Player(w); P.reach = reach; w.far = 10; let most = 0; for (const [x, y, z] of [[-2.6, 0.6, 4.1], [2, 1, 11], [-7, 1, 11.2], [-24, 2, 15]]) { P.headL.set(0, 1, 0); P.spawn(inWorld(x, y + HIGH, z), 0); const aim = [V(), V()]; for (let i = 0; i < 4000; i++) { if (i % 20 === 0) aim.forEach(a => a.set(rnd(-0.8, 0.8), rnd(0.2, 1.6), rnd(-0.8, 0.8))); P.handL.forEach((h, j) => h.lerp(aim[j], 0.2)); P.step(1 / 60); const up = w.hop(P.head); if (up) break; assert.ok(inDen(P.head) && free(w, P.head.clone().setY(P.head.y + 0.1)) || w.near.length, 'in the den'); const at = toShop(P.head); most = Math.max(most, at.y); assert.ok(at.y > HIGH - 0.2 && at.y < HIGH + 11.1 && at.x > -38.1 && at.x < 6.1 && at.z > -1.9 && at.z < 24.3, 'fell out of the den at ' + at.toArray()); } } }
+  // glong arms and the forest
+  { const P = new Player(w); P.reach = TALL; P.headL.set(0, 1, 0); P.spawn(SPAWN.clone(), 0); const aim = [V(), V()]; for (let i = 0; i < 30000; i++) { if (i % 15 === 0) aim.forEach(a => a.set(rnd(-0.8, 0.8), rnd(0, 1.5), rnd(-0.8, 0.8))); P.handL.forEach((h, j) => h.lerp(aim[j], 0.25)); P.step(1 / 60); assert.ok(P.head.y > -30 && Math.hypot(P.head.x, P.head.z) < 60, 'glong arms left the map'); } }
+  // the human car, driven by nobody who can drive
+  let wall = 0; for (let n = 0; n < 24; n++) { const a = n * 2.4, r = 6 + n; let p = V(Math.sin(a) * r, 0.5, Math.cos(a) * r); w.focus(p, 4); const c = new Drive(p, V(0, 0, -1)), want = V(0, 0, -1); c.out(w); for (let i = 0; i < 2400; i++) { if (i % 90 === 0) want.copy(dir()).setY(0).normalize(); c.step(w, want, 1 / 60); if (where(c.p).shop || Math.hypot(c.p.x, c.p.z) > 53) break; /* there the game takes the car away, and sends him home from over the edge like everybody */ if (c.on && c.n.y < 0.3) wall++; const { x, y, z } = c.p; assert.ok(Number.isFinite(x + y + z + c.f.length()) && Math.hypot(x, z) < 56 && y < 40 && (y > 0.3 || w.open(c.p)), 'the car is at ' + [x, y, z]); } } console.log({ wall }); assert.ok(wall > 100, 'it drives up walls');
+  // a painted tunnel comes out on the other side, with room to stand
+  let many = 0; for (let i = 0; i < 40; i++) { const u = V(Math.sin(i / 40 * 6.283), 0, Math.cos(i / 40 * 6.283)), one = painting(w, u.clone().multiplyScalar(39).setY(1.2), u); if (!one) continue; const two = otherSide(w, one); assert.ok(two, 'no other side'); assert.ok(free(w, one.out) && free(w, two.out) && one.p.distanceTo(two.p) > 60); many++; } console.log({ many }); assert.ok(many > 10);
+}
+{ // codes: nothing but the right one opens anything, and a signature is good once, for one room, one friend and one sender
+  assert.deepEqual(ADMINS, { jester: '', gamemaster: '' }, 'the codes are the user\'s to make'); const code = 'only for this test ' + nonce(), blob = await newCode(code), other = await newCode(code + '!'); assert.ok(!blob.includes('test')); assert.equal(await unlock('wrong code here 123', blob), null); assert.equal(await unlock(code, ''), null); const mine = await unlock(code, blob), key = mine, far = await unlock(code + '!', other); assert.ok(key);
+  const gate = new Gate({ jester: blob, gamemaster: '' }), body = (n, more) => JSON.stringify({ r: 'jester', id: 'him', c: 'room', n, w: { me: gate.nonce }, s: 1, e: [], ...more }), packet = async (n, more, k = key) => { const s = body(n, more); return [s, await sign(k, s)]; }, read = (j, from = 'him') => gate.read(from, j, 'me', 'room');
+  const good = await packet(5); assert.ok(await read(good)); assert.equal(await read(good), null, 'replayed'); assert.equal(await read(await packet(4)), null, 'older'); assert.equal(await read(await packet(6), 'her'), null, 'somebody else sends it'); assert.equal(await read(await packet(7, { c: 'elsewhere' })), null); assert.equal(await read(await packet(8, { w: { me: 'old' } })), null); assert.equal(await read(await packet(9, {}, far)), null, 'another key'); assert.equal(await read(await packet(10, { r: 'gamemaster' })), null, 'another role');
+  const bent = await packet(11); bent[0] = bent[0].replace('"s":1', '"s":2'); assert.equal(await read(bent), null, 'changed on the way'); for (const j of [null, 5, 'x', [], ['{', 'x'], [{}, []], ['null', 'AAAA'], [body(12), '!!'], [body(12), 5]]) assert.equal(await read(j), null); assert.ok(await read(await packet(13)));
+}
+{ // what the jester says is only believed if it makes sense, and only does something to somebody it can reach
+  for (const s of [null, 5, {}, { l: 9, t: 0, f: 0, u: null }, { l: 0, t: 7, f: 0, u: null }, { l: 0, t: 1, f: 0, u: [[0, 0, 0, 0, 0, NaN], [0, 0, 0, 0, 0, 1]] }, { l: 0, t: 1, f: 0, u: [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1]] }, { l: 0, t: 1, f: 0, u: 'x' }]) assert.equal(readState(s), null); assert.deepEqual(readState({ l: 5, t: 1, f: 0, u: null }), { tool: 1, flicker: false, tunnel: null, hat: true, rgb: false, title: true });
+  for (const e of [null, {}, { i: 1, k: 'kick' }, { i: 1, k: 'slam', p: [1, 2] }, { i: 1, k: 'slam', p: [1, 2, 1e9] }, { i: 1, k: 'ram', to: 'me', v: [1, 'a', 2] }, { i: 0, k: 'boo', to: 'me' }, { i: 1, k: 'boo', to: 5 }]) assert.equal(readEvent(e), null);
+  const him = V(0, 0.5, 2), me = V(0, 0.5, 0.5), slam = { k: 'slam', p: V(0, 0, 0.6) }, ok = { mine: 'me', busy: false, seated: false, waited: 99 }, st = tool => ({ tool }), ram = { k: 'ram', to: 'me' }, boo = { k: 'boo', to: 'me' };
+  assert.ok(reaches_(slam, st(HAMMA), him, me, ok) && reaches_(ram, st(CARR), him, me, ok) && reaches_(boo, st(BOO), him, me, ok)); assert.ok(!reaches_(slam, st(0), him, me, ok) && !reaches_(slam, st(HAMMA), him, me, { ...ok, busy: true }) && !reaches_(slam, st(HAMMA), him, me, { ...ok, waited: 0.1 }) && !reaches_(slam, st(HAMMA), V(0, 0.5, 9), me, ok) && !reaches_(slam, st(HAMMA), him, V(3, 0.5, 2), ok) && !reaches_(ram, st(CARR), him, me, { ...ok, mine: 'her' }) && !reaches_(ram, st(CARR), him, me, { ...ok, seated: true }));
+  const shopper = inWorld(0, 0.6 , 0).setY(0.6); assert.ok(where(shopper).shop && !reaches_({ k: 'boo', to: 'me' }, st(BOO), him, shopper, ok), 'nobody is bothered in the shop'); for (const v of [V(), V(1e2, 5, 0), V(0, 0, 3)]) { const k = knock(v); assert.ok(k.y === 6 && Math.hypot(k.x, k.z) >= 6.99 && Math.hypot(k.x, k.z) < 15.01); }
+  assert.ok(tall(-1) === 1 && tall(0) === 1 && tall(0.5) < 0.15 && tall(4) < 0.5 && tall(6) > 0.5 && tall(10) === 1);
+}
+{ // the colour wheel
+  for (const c of ['#123456', '#ff008e', '#b48f58', '#000000', '#ffffff']) assert.equal(mix(...unmix(c)), c); let now = '', kept = 0; const w = new Wheel({ colour: () => now, set: (c, done) => { now = c; kept += done; } }), at = (u, v) => inWorld(-3.3, 1.03 + v, 1.225 - u).setY(1.03 + v + PLACE.y);
+  for (let i = 0; i < 300; i++) { const c = w.pick(rnd(-1.3, 1.3), rnd(-0.8, 0.8)); assert.ok(c === null || c === '' || isColour(c)); } assert.ok(w.touch(0, at(-0.1, -0.05)) && !w.touch(0, at(-0.12, -0.05)) && isColour(now) && !kept); w.touch(0, at(-0.1, 3)); assert.equal(kept, 1, 'kept when the hand leaves'); w.touch(1, at(0.9, -0.05)); assert.equal(now, '', 'the own fur again');
+}
 console.log('movement ok');
