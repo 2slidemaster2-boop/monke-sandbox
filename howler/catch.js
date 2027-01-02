@@ -1,31 +1,27 @@
 /* "Catch the Mods" as the player sees it: the arena, what lies and flies around in it, and what the own hands do there. The rules are in match.js. */
 import * as T from '../cubes/three.module.min.js';
-import { TUNE, World, box as solid, distance } from './loco.js?v=9';
-import { Match, ArenaWorld, readView, arena, spot, START, CENTRE, R, LAVA, WALL, BOX, RULES, crateY, LOOSE_MENU } from './match.js?v=1';
-import { MENU, MODS, INK, ink, merge, slapped } from './hats.js?v=5';
+import { TUNE, box as solid, distance } from './loco.js?v=9';
+import { Match, ArenaWorld, readView, arena, spot, START, CENTRE, R, LAVA, WALL, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=2';
+import { MENU, MODS, INK, ink, merge } from './hats.js?v=5';
 import { LOOKS, box } from './textures.js';
+import { Mode } from './mode.js?v=1';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), ONE = V(1, 1, 1), m4 = new T.Matrix4();
-const clamp = T.MathUtils.clamp, TELL = 0.1, ALIVE = 1, LOST = 6, REST = 10; // seconds: between two snapshots, between two signs of life, without news before a match is given up, and between two matches
-const seg = (p, a, b) => { A.subVectors(b, a); const k = clamp(B.subVectors(p, a).dot(A) / Math.max(1e-9, A.lengthSq()), 0, 1); return B.copy(a).addScaledVector(A, k).distanceTo(p); };
+const clamp = T.MathUtils.clamp;
 
-export class Catch {
-  constructor(host) { // host: what it needs of the game, see index.html
-    Object.assign(this, host, { on: false, match: null, s: null, room: null, gear: null, heard: 0, told: 0, last: '', rest: -99, stun: 0, sunk: false, count: 0, held: [-1, -1], asked: -9, pick: [0, 0], was: [false, false], sent: [], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), firm: new Set() }); // firm: crates on the floor that have become solid
+export class Catch extends Mode {
+  kind = 'catch';
+  constructor(host) {
+    super(host, START, Math.PI / 4, ['CATCH', 'THE MODS'], '#ffb52e'); Object.assign(this, { stun: 0, sunk: false, count: 0, pick: [0, 0], was: [false, false], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), firm: new Set() }); // firm: crates on the floor that have become solid
     this.land = this.P.world; this.world = new ArenaWorld(); this.build();
   }
   /* ---------- who is who ---------- */
-  me() { return this.s && this.s.players.get(this.ME); }
   ghost(id) { const p = this.s && this.s.players.get(id); return this.on && !(p && p.alive); }
   get floating() { return this.on && (this.sunk || this.ghost(this.ME)); }
   hears(id) { return !this.on || this.ghost(id) === this.ghost(this.ME); } // the living and the ghosts cannot hear each other
-  get master() { const r = this.net(); return !r || !r.connected() || r.hosting(); } // alone, or the host of the room
-  bodies() { const all = new Map([[this.ME, { head: this.P.head, hands: this.P.hands }]]); for (const [id, a] of this.peers) all.set(id, { head: a.to.head.p, hands: a.to.hands.map(h => h.p) }); return all; }
-  /* ---------- talking to the host, or being it ---------- */
-  ask(e) { if (this.match) this.match.act(this.ME, e, this.bodies()); else if (this.room) this.room.ask(e); }
-  hook(room) { room.onAsk = (id, e) => { if (e && e.e === 'start') this.begin(); else if (this.match) this.match.act(id, e, this.bodies()); }; room.onTold = s => this.listen(s); }
-  begin() { const now = performance.now() / 1000; if (this.match || this.on || !this.master || now - this.rest < REST) return; this.match = new Match([...this.bodies().keys()], Math.floor(Math.random() * 1e9)); this.matchRoom = this.net(); this.last = ''; }
-  listen(s) { if (this.match) return; this.heard = performance.now() / 1000; if (s === null) { if (this.on) this.leave(); return; } const v = readView(s); if (v) this.apply(v); }
+  make(n) { return new Match([...this.bodies().keys()], n); }
+  read(s) { return readView(s); }
+  news(v) { return [v.ph, v.pl, v.it.map(o => o[5] ? [o[0], o[5], o[6]] : o), v.cr]; }
   /* ---------- a new state of things ---------- */
   apply(s) {
     const was = this.s && this.s.n === s.n ? this.s : null, old = was && was.players.get(this.ME); if (this.on && !was) this.leave(); this.s = s; this.at = performance.now() / 1000; const my = s.players.get(this.ME);
@@ -44,7 +40,7 @@ export class Catch {
     this.gear = { owned, on, slots: Array(RULES.slots).fill(-1), flip: mod => { if (!owned.has(mod)) return false; if (!on.delete(mod)) on.add(mod); return true; } }; // like a Wallet, but only for this match
     this.swap(this.world); this.group.visible = true; if (my && my.alive) { const at = spot(my.spot); P.spawn(at.p, at.yaw); } else { this.haunt(); this.say('A match is on. You are a ghost until it ends'); }
   }
-  leave() { if (!this.on) return; this.on = false; this.rest = performance.now() / 1000; this.firm.clear(); this.s = this.gear = null; this.sunk = false; this.group.visible = this.sign.visible = false; this.swap(this.land); this.home(); this.peers.forEach(a => a.body.ghost(false)); this.me_.ghost(false); this.retune(); }
+  leave() { if (!this.on) return; this.on = false; this.post.rest = performance.now() / 1000; this.firm.clear(); this.s = this.gear = null; this.sunk = false; this.group.visible = this.sign.visible = false; this.swap(this.land); this.home(); this.peers.forEach(a => a.body.ghost(false)); this.me_.ghost(false); this.retune(); }
   swap(world) { const { P, planks } = this; P.world.extra = []; P.slabs = []; P.world = world; world.extra = []; P.fuel = { ...TUNE.fuel }; planks.open = false; planks.p = 0; this.retune(); }
   haunt() { this.P.spawn(V(0, 5, 9).add(CENTRE), 0); this.retune(); }
   die() { for (let i = 0; i < 12; i++) this.looks.bits.flame(this.P.head, A.set(0, 2, 0), 1); this.sunk = false; this.haunt(); this.say(this.VR.on ? 'You are out. Fly with the left stick. Only ghosts can hear you' : 'You are out. Fly with WASD, Space and Shift. Only ghosts can hear you'); }
@@ -54,7 +50,6 @@ export class Catch {
   }
   /* ---------- the own hands ---------- */
   holding(i) { if (this.on) for (const [k, o] of this.s.items) if (o.by === this.ME && o.hand === i) return { i: k, ...o }; return null; }
-  once(key, gap) { const t = performance.now() / 1000; if (t - (this.sent[key] ?? -9) < gap) return false; this.sent[key] = t; return true; }
   grip(shut, dt) { // shut: which hands are closed. Returns the ones that are free to do something else with that, like making a platform
     if (!this.on || this.floating || this.s.phase !== 'go') return this.on ? [false, false] : shut;
     return shut.map((is, i) => {
@@ -84,27 +79,13 @@ export class Catch {
     if (code === 'KeyX' && menu && !my.menu) { this.ask({ e: 'claim', i: menu.i }); return true; }
     const k = /^Digit([1-5])$/.exec(code); if (k && bar) { if (!my.menu) this.say('You need a mod menu first'); else if (my.slots[k[1] - 1] === -1) this.fill(bar, k[1] - 1); else this.say('That slot is full'); return true; } return false;
   }
-  /* ---------- the button in the forest ---------- */
-  press() {
-    const t = performance.now() / 1000; if (this.on || this.match) return; this.thud(0.5); this.hands.forEach(h => this.buzz(h, 0.6, 50)); const ready = t - this.rest >= REST; if (!ready) return;
-    if (t - this.asked > 5) { this.asked = t; return; } if (t - this.asked < 1) return; this.asked = -9; if (this.master) this.begin(); else this.room.ask({ e: 'start' });
-  }
-  click(from, way) { const hit = !this.on && new World([this.button]).cast(from, 0, way, 2.5); if (!hit || distance(this.button, hit.point, M) > 0.01) return false; this.press(); return true; }
   /* ---------- every frame ---------- */
   age(c) { return this.s.clock + (performance.now() / 1000 - this.at) - c.born; }
   place(k, o) { // where an item is drawn: in the hand of whoever holds it
     const h = o.by && (o.by === this.ME ? this.hands : (this.peers.get(o.by) || { at: {} }).at.hands); let p = this.shownAt.get(k); if (!p) this.shownAt.set(k, p = o.p.clone()); if (h) p.copy(h[o.hand].p); return p;
   }
   update(dt, t, slaps) {
-    const now = performance.now() / 1000, room = this.net(); if (room !== this.room) { if (this.on && !this.match) this.leave(); this.room = room; if (room) this.hook(room); }
-    if (slaps && !this.on) slaps.forEach((p, i) => { if (slapped(this.held, i, [distance(this.button, p, M)]) === 0) this.press(); }); this.paintButton(now);
-    if (this.match) {
-      if (!this.master || this.matchRoom !== room) { this.match = null; this.leave(); return; } // somebody else is the host now
-      if (this.on && this.once('alive', ALIVE)) this.ask({ e: 'here' }); this.match.tick(dt, this.bodies());
-      if (this.match.over) { this.match = null; this.rest = now; if (room) room.tell(null); this.leave(); return; }
-      if (now - this.told > TELL) { const v = this.match.view(), key = JSON.stringify([v.ph, v.pl, v.it.map(o => o[5] ? [o[0], o[5], o[6]] : o), v.cr]); if (key !== this.last || now - this.told > 1) { this.last = key; this.told = now; if (room) room.tell(v); this.apply(readView(v)); } }
-    } else if (this.on) { if (!room || !room.connected() || now - this.heard > LOST) { this.leave(); this.say('The host left, so the match is over'); return; } if (this.once('alive', ALIVE)) this.ask({ e: 'here' }); }
-    if (!this.on) return; const { P, s } = this, my = this.me(), age = now - this.at; this.touch(dt); this.stun = Math.max(0, this.stun - dt);
+    if (!this.run(dt, slaps)) return; const now = performance.now() / 1000; const { P, s } = this, my = this.me(), age = now - this.at; this.touch(dt); this.stun = Math.max(0, this.stun - dt);
     // kept in place until GO, and out below the lava
     if (my && my.alive && s.phase === 'count') { const at = spot(my.spot).p, d = A.subVectors(P.head, at).setY(0), far = d.length(); if (far > 0.5) { d.multiplyScalar(0.5 / far - 1); for (const p of [P.pos, P.head, P.lastHead, P.lastPos, ...P.hands]) p.add(d); P.vel.x = P.vel.z = 0; } }
     if (my && my.alive && P.head.y < CENTRE.y + LAVA + 0.5) { if (s.phase === 'go') { if (!this.sunk) { this.sunk = true; this.thud(1, 0.5, 250); } } else { const at = spot(my.spot); P.spawn(at.p, at.yaw); } }
@@ -129,13 +110,6 @@ export class Catch {
     const cloth = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide, fog: false }); this.chutes = many(merge([...Array.from({ length: 8 }, (_, i) => ink(new T.SphereGeometry(1.25, 1, 4, i * Math.PI / 4, Math.PI / 4, 0, Math.PI / 2).scale(1, 0.7, 1).translate(0, 1.88, 0), i % 2 ? '#f1ead9' : '#e8523f')), ...strings]), cloth, RULES.crates);
     this.loose = new Map([[LOOSE_MENU, [many(merge([-1, 0, 1].map(y => box(0.44, 0.13, 0.03, 'wood').geometry.scale(0.44, 0.13, 0.03).translate(0, y * 0.135, 0))), LOOKS.wood, 32), many(merge([0, Math.PI].map(a => model.title.clone().translate(0, 0.135, 0.016).rotateY(a))), model.ink, 32)]], ...model.bars.map((geo, i) => [i, [many(geo, model.ink, 32)]])]);
     this.sign = this.sprite(); this.sign.visible = false; this.sign.position.copy(CENTRE).y += WALL.tall + 1.6;
-    // the post in the forest
-    const face = this.face = document.createElement('canvas'); face.width = 416; face.height = 240; this.faceMap = new T.CanvasTexture(face); this.faceMap.colorSpace = T.SRGBColorSpace; const q = Q().setFromAxisAngle(UP, Math.PI / 4).multiply(Q().setFromAxisAngle(V(1, 0, 0), -0.25)), post = new T.Group(), board = new T.Mesh(new T.PlaneGeometry(0.52, 0.3).translate(0, 0, 0.026), new T.MeshBasicMaterial({ map: this.faceMap }));
-    post.add(new T.Mesh(merge([ink(new T.BoxGeometry(0.56, 0.34, 0.05), '#2a2f31')]), INK), board); post.position.copy(START); post.quaternion.copy(q); const pole = new T.Mesh(ink(new T.CylinderGeometry(0.045, 0.06, 0.62, 8), '#7a5a3d'), INK); pole.position.copy(START).setY(0.31); this.forest.add(post, pole); this.button = solid(START.clone(), V(0.28, 0.17, 0.03), q);
-  }
-  paintButton(now) {
-    if (this.on) return; const wait = Math.ceil(REST - (now - this.rest)), says = wait > 0 ? `WAIT ${wait}` : now - this.asked < 5 ? 'EVERYONE GOES! SURE?' : 'SLAP TO START'; if (says === this.says) return; this.says = says;
-    const g = this.face.getContext('2d'), line = (t, y, size, c) => { g.font = `bold ${size}px system-ui,sans-serif`; g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 208, y, 396); }; g.fillStyle = '#17201c'; g.fillRect(0, 0, 416, 240); line('CATCH', 48, 56, '#ffb52e'); line('THE MODS', 104, 56, '#ffb52e'); g.fillStyle = says[0] === 'E' ? '#d42a22' : says[0] === 'W' ? '#59656b' : '#2c8a3d'; g.fillRect(16, 146, 384, 78); line(says, 187, 38, '#ffffff'); this.faceMap.needsUpdate = true;
   }
   draw(dt, t) {
     const { s, P } = this, put = (o, p, q, k) => { if (o.count < o.instanceMatrix.count) o.setMatrixAt(o.count++, m4.compose(p, q, k)); }, q = Q(), all = [this.crates, this.chutes, ...[...this.loose.values()].flat()]; for (const o of all) o.count = 0;

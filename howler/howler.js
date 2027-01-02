@@ -263,6 +263,12 @@ export function dyes(look, from, dye, mean, only = 'true') {
   look.customProgramCacheKey = () => 'dyed ' + only; return look; // or fur and blocks would share one shader
 }
 const MIST = new THREE.MeshLambertMaterial({ color: '#cfeaff', emissive: '#4a6a80', transparent: true, opacity: 0.32, flatShading: true, fog: false });
+const LAVA = Object.assign(fur.clone(), { onBeforeCompile: s => { fur.onBeforeCompile(s); // infected: dark red fur with glowing cracks, which stay in place on the body
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkin;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    diffuseColor.rgb = dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * vec3(1.9, 0.16, 0.07); vec3 p = floor(vSkin * 160.0) / 160.0; float crack = abs(sin(p.x * 34.0 + sin(p.y * 29.0) * 1.8) + sin(p.y * 31.0 + sin(p.z * 27.0) * 2.0) + sin(p.z * 33.0 + sin(p.x * 25.0) * 1.6));
+    totalEmissiveRadiance += mix(vec3(0.12, 0.0, 0.0), vec3(1.0, 0.5, 0.06), 1.0 - smoothstep(0.1, 0.34, crack));`); } });
+LAVA.customProgramCacheKey = () => 'lava';
 const TAN = '#b48f58', MEAN = { value: new THREE.Color(TAN) }; // m.fur
 
 // the bare head as plain triangles, for the shop's stands: in the head's own space, like the hats
@@ -306,7 +312,8 @@ export class Howler {
     if (colour === this.colour) return; this.colour = colour; if (colour) { this.dye ??= { value: new THREE.Color() }; this.dye.value.set(colour); this.own ??= dyes(fur.clone(), fur, this.dye, MEAN, 'vTile < 4.5'); } this.paint();
   }
   ghost(on) { if (on !== !!this.spirit) { this.spirit = on; this.paint(); } } // see-through, for who is out of the game
-  paint() { const s = !!this.spirit, f = this.face.material; this.skin.material = s ? MIST : this.colour ? this.own : fur; f.transparent = s; f.opacity = s ? 0.4 : 1; f.alphaTest = s ? 0.2 : 0.5; f.needsUpdate = true; if (this.hat) this.hat.material = s ? MIST : INK; }
+  infect(on) { if (on !== !!this.sick) { this.sick = on; this.paint(); } }
+  paint() { const s = !!this.spirit, f = this.face.material; this.skin.material = s ? MIST : this.sick ? LAVA : this.colour ? this.own : fur; f.color.set(this.sick ? '#ff6a4a' : '#ffffff'); f.transparent = s; f.opacity = s ? 0.4 : 1; f.alphaTest = s ? 0.2 : 0.5; f.needsUpdate = true; if (this.hat) this.hat.material = s ? MIST : INK; }
   gloved(on) { this.skin.geometry = on ? bare : geo; }
   glove(material) { const o = new THREE.SkinnedMesh(glove, material); o.frustumCulled = false; this.g.add(o); o.bind(this.skin.skeleton, new THREE.Matrix4()); return o; }
   limb(i) { return [at.arms[i].upper, at.arms[i].fore].map(n => this.b[n]); }

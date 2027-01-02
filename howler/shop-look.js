@@ -6,7 +6,7 @@ import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5'
 import { TUNE } from './loco.js?v=9';
 import { PLANKS, TALL, THICK } from './menu.js?v=10';
 import { Mirror } from './mirror.js?v=3';
-import { Howler, headShape, dyes } from './howler.js?v=14';
+import { Howler, headShape, dyes } from './howler.js?v=15';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);

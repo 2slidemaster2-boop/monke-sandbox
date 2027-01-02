@@ -45,14 +45,15 @@ import * as T from '../cubes/three.module.min.js';
 import { Player, World, Flaps, TUNE, distance } from './loco.js?v=9';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=9';
 import { Land, where, buttons, keys as letters, HOLE } from './shop.js?v=13'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=17';
+import { drawShop } from './shop-look.js?v=18';
 import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
 import { ModMenu, PLANKS } from './menu.js?v=10';
 import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=3';
 import { Computer, isColour } from './computer.js?v=1';
 import { Buddy, readClaim, owner } from './buddy.js?v=15';
-import { Howler, openness } from './howler.js?v=14'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
-import { Catch } from './catch.js?v=1';
+import { Howler, openness } from './howler.js?v=15'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
+import { Catch } from './catch.js?v=2';
+import { Tag } from './tag.js?v=1';
 import { directRoom } from './room.js?v=1';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -164,7 +165,7 @@ const of = look => shapes.filter(s => s.look === look), spin = () => Q().setFrom
 const sky = new T.Mesh(new T.SphereGeometry(150, 12, 8), new T.MeshBasicMaterial({ fog: false, side: T.BackSide, depthWrite: false, map: texture(1, 64, g => { const k = g.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#5f9ec4'); k.addColorStop(0.46, SKY); g.fillStyle = k; g.fillRect(0, 0, 1, 64); }) }));
 sky.renderOrder = -1; forest.add(sky);
 
-let game = null; const kit = () => game && game.gear || wallet; // in a match of Catch the Mods everybody starts with nothing, and their own things wait here
+let game = null, tag = null; const kit = () => game && game.gear || tag && tag.gear || wallet; // in a match everybody starts with nothing, and their own things wait here
 const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), shop = await drawShop(wallet); sc.add(shop.porch, shop.rooms, shop.menu.board, shop.menu.straps);
 
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
@@ -226,7 +227,7 @@ function flat(dt) {
     if (f || r || keys.Space) P.vel.lerp(want.normalize().multiplyScalar(3), near(dt, 4));
     if (keys.Space && !P.world.depth(HD)) P.vel.y = 6.5;
   } else if (playing) {
-    const want = V(r, 0, -f).normalize().multiplyScalar(3.5).applyQuaternion(P.q), k = near(dt, P.grounded ? 14 : 2);
+    const want = V(r, 0, -f).normalize().multiplyScalar(3.5 * tag.swift).applyQuaternion(P.q), k = near(dt, P.grounded ? 14 : 2);
     if (f || r) { P.vel.x += (want.x - P.vel.x) * k; P.vel.z += (want.z - P.vel.z) * k; }
     if (keys.Space && P.grounded) P.vel.y = 5;
   }
@@ -242,6 +243,7 @@ function flat(dt) {
   game.grip([playing && !!keys.mouse0, playing && !!keys.mouse1], dt); physics(dt, V(r, (keys.Space ? 1 : 0) - (keys.ShiftLeft ? 1 : 0), -f).applyQuaternion(tilt).applyQuaternion(P.q)); HQ.copy(P.q).multiply(tilt);
 }
 function physics(dt, way) { // way: where a ghost flies
+  if (tag.frozen) return tag.freeze(dt);
   if (game.floating) return game.fly(way.clampLength(0, playing ? 1 : 0), dt); if (game.stun > 0) P.handL.forEach((h, i) => h.copy(P.headL).add(V(i ? 0.15 : -0.15, -0.1, -0.1))); // thrown back: the hands let go
   P.step(dt);
 }
@@ -278,7 +280,7 @@ const NAILS = merge([[-0.21, 0.16, 0.004, 0], [-0.2, -0.01, 0.04, 0.7], [-0.2, -
 const OLD = new T.MeshLambertMaterial({ map: TEX.wood, color: new T.Color(0.8, 1.05, 1.6) }); // greyer than fresh wood
 const looks = new ModLooks({ scene: sc, me, P, hands, plank: PLANK, wood: OLD, nails: NAILS, thud, buzz });
 let made = 0; const held = [false, false], NAMES = { fly: 'Flaps', 'sticky-walls': 'Sticky walls', platforms: 'Platforms' };
-const fuelText = () => Object.keys(NAMES).filter(m => kit().on.has(m) && P.fuel[m] < TUNE.fuel[m]).map(m => `${NAMES[m]} ${Math.ceil(P.fuel[m])}${m === 'sticky-walls' ? 's' : ''}`).join('   '); // what is left, and nothing while all of it is
+const fuelText = () => tag.text || Object.keys(NAMES).filter(m => kit().on.has(m) && P.fuel[m] < TUNE.fuel[m]).map(m => `${NAMES[m]} ${Math.ceil(P.fuel[m])}${m === 'sticky-walls' ? 's' : ''}`).join('   '); // what is left, and nothing while all of it is
 function powers(holds, under) { // what the mods do, just before the player moves
   const on = m => playing && kit().on.has(m); P.reach = looks.armed ? 1.8 : 1; P.sticky = on('sticky-walls'); P.winged = on('fly');
   holds.forEach((hold, i) => {
@@ -350,11 +352,13 @@ function net(dt) {
 const myName = () => $('name').value.trim().slice(0, 14) || 'Howler';
 function enter() {
   const c = hash(); $('room').textContent = c; if (!started || c === code && room) return;
-  if (room) room.quit(); code = c; sent = {}; buddy.since = Date.now(); if (buddy.guest) buddy.visit(null); room = window.Peer ? directRoom(c, ME) : null; if (!room) $('net').textContent = $('who').textContent = 'Multiplayer could not load, playing alone';
+  if (room) room.quit(); code = c; sent = {}; buddy.since = Date.now(); if (buddy.guest) buddy.visit(null); room = window.Peer ? directRoom(c, ME) : null; if (room) { const mode = o => o.g === 'tag' ? tag : game; awake.clear(); room.onAsk = (id, e) => { awake.set(id, performance.now() / 1000); if (e.e !== 'here') mode(e).hear(id, e); }; room.onTold = s => { if (!s) { game.listen(null); tag.listen(null); } else if (!(mode(s) === tag ? game : tag).on) mode(s).listen(s); }; } if (!room) $('net').textContent = $('who').textContent = 'Multiplayer could not load, playing alone';
 }
 
-/* ---------- the game mode, see catch.js ---------- */
-game = new Catch({ sc, forest, shop, P, HQ, VR, hands, me_: me, peers, ME, looks, planks, say, label, sprite, thud, buzz, net: () => room, nameOf: id => peers.has(id) ? peers.get(id).tag.text : 'Somebody', home: () => P.spawn(SPAWN, 0), retune: () => { VO.t = 0; } });
+/* ---------- the game modes, see catch.js and tag.js ---------- */
+const awake = new Map(); let pulse = 0; // when the host last heard from everybody's running game, see mode.js
+const what = { awake, Howler, sc, forest, shop, P, HQ, VR, hands, me_: me, peers, ME, looks, planks, say, label, sprite, thud, buzz, net: () => room, nameOf: id => peers.has(id) ? peers.get(id).tag.text : 'Somebody', home: () => P.spawn(SPAWN, 0), retune: () => { VO.t = 0; } };
+game = new Catch(what); tag = new Tag(what); game.other = tag; tag.other = game;
 let away = false;
 
 /* ---------- voice chat, same approach as cubes/ ---------- */
@@ -438,7 +442,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const button = e => e.button === 2 ? 'mouse1' : 'mouse0';
-addEventListener('mousedown', e => { if (!playing) return; const mod = VR.on ? -1 : aimedMod(); if (mod >= 0) return flipMod(mod); const key = VR.on ? -1 : aimedKey(); if (key >= 0) { typed(-1); return pc.press(letters[key].key, performance.now() / 1000); } if (!VR.on && game.click(HD, V(0, 0, -1).applyQuaternion(HQ))) return; keys[button(e)] = true; if (!VR.on && !game.on) buddy.click(HD, V(0, 0, -1).applyQuaternion(HQ)); }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => { if (!playing) return; const mod = VR.on ? -1 : aimedMod(); if (mod >= 0) return flipMod(mod); const key = VR.on ? -1 : aimedKey(); if (key >= 0) { typed(-1); return pc.press(letters[key].key, performance.now() / 1000); } if (!VR.on && [game, tag].some(m => m.post.click(HD, V(0, 0, -1).applyQuaternion(HQ)))) return; keys[button(e)] = true; if (!VR.on && !game.on) buddy.click(HD, V(0, 0, -1).applyQuaternion(HQ)); }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointermove', e => { if (!playing || !document.pointerLockElement) return; P.setYaw(P.yaw - e.movementX * 0.0025); pitch = clamp(pitch - e.movementY * 0.0025, -1.5, 1.5); });
 if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { $('vr').hidden = !ok; if (ok) $('play').className = ''; }).catch(() => {});
 $('vr').onclick = async () => {
@@ -454,7 +458,7 @@ function size() { if (ren.xr.isPresenting) return; ren.setSize(innerWidth, inner
 
 /* ---------- loop ---------- */
 function frame(dt, fr) {
-  move(dt, fr); net(dt); game.update(dt, performance.now() / 1000, VR.on ? P.hands : null); voice(dt); sky.position.copy(HD);
+  move(dt, fr); net(dt); if (room && performance.now() > pulse) { pulse = performance.now() + 1000; room.ask({ e: 'here' }); } game.update(dt, performance.now() / 1000, VR.on ? P.hands : null); tag.update(dt, VR.on ? P.hands : null); voice(dt); sky.position.copy(HD);
   const under = P.world.depth(HD) > 0, t = performance.now() / 1000; cave.visible = under; twigSkin.visible = murk.visible = !under; sc.fog.near = game.on ? 500 : under ? 0 : 14; sc.fog.far = game.on ? 900 : under ? 30 : 75;
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
   const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); if (VR.on && pc.touch(i, letters.map(k => distance(k.solid, p, M)), t)) typed(i); }); if (at.shop) pc.update(t); me.wear(wallet.worn);
@@ -470,5 +474,5 @@ function frame(dt, fr) {
 }
 ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
-window.howlerGame = { game, pc, buddy, looks, wallet, planks, shop, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+window.howlerGame = { game, tag, pc, buddy, looks, wallet, planks, shop, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>
