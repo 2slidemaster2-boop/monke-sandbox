@@ -1,6 +1,6 @@
 /* The little screen next to the big mirror: which hat and which title to wear, out of what somebody has. Touched or clicked like the colour wheel. */
 import * as T from '../cubes/three.module.min.js';
-import { toShop } from './shop.js?v=32';
+import { toShop } from './shop.js?v=33';
 
 const AT = { x: 6.7, y: 0.98, z: -3.506 }, W = 1.5, H = 1.3, ROW = 0.112, TOP = 0.36; // it looks along -z, so to the left is +x
 export const TITLES = ['none', 'early', 'found', 'streaker', 'jester', 'maker'], TITLE_NAMES = { none: 'None', early: 'EARLY!', found: 'FOUND IT!', streaker: 'STREAKER', jester: 'The Jester', maker: 'The Game Maker' };

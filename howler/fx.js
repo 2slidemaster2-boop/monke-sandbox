@@ -1,8 +1,8 @@
 /* What the mods look like: wooden arms, plank wings, slimy hands and the little box of planks, how each of them comes and goes,
    and every platform in the room. Only looks: nothing here is solid. One draw call for each kind of thing, and none while it is not there. */
 import * as T from '../cubes/three.module.min.js';
-import { INK, ink, merge } from './hats.js?v=6';
-import { TUNE } from './loco.js?v=32';
+import { INK, ink, merge, PLUS } from './hats.js?v=6';
+import { TUNE } from './loco.js?v=33';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), DOWN = V(0, -1, 0), UP = V(0, 1, 0), { clamp } = T.MathUtils;
 const some = (a, b) => a + (b - a) * Math.random(), fling = k => V(some(-k, k), some(-k, k), some(-k, k)), spring = k => k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
@@ -87,13 +87,18 @@ export class Planks {
   }
 }
 
-/* ---------- my own four mods ---------- */
+/* ---------- the mods on one body: mine, or a friend's ---------- */
+// what friends are told: how long the arms are in tenths, one more than the boards and the seconds of slime that are left, 0 for a mod that is off, and a number that changes with every flap
+export const sayMods = (on, P, flaps) => { const left = k => on[k] ? 1 + Math.ceil(P.fuel[k] * TUNE.fuel[k] / P.full(k)) : 0; return [on['long-arms'] ? Math.round(P.reach * 10) : 0, left('fly'), left('sticky-walls'), flaps % 100]; };
+const LONGEST = 1 + (TUNE.arms[2] - 1) * (1 + PLUS); // see armLength in loco.js
+// and what one of them says. Anything can arrive
+export const readMods = x => { const [long, fly, sticky, flaps] = Array.isArray(x) && x.length === 4 && x.every(Number.isInteger) ? x : [0, 0, 0, 0]; return { on: { 'long-arms': long > 0, fly: fly > 0, 'sticky-walls': sticky > 0 }, long: clamp(long / 10, 1, LONGEST), fuel: { fly: clamp(fly - 1, 0, TUNE.fuel.fly), 'sticky-walls': clamp(sticky - 1, 0, TUNE.fuel['sticky-walls']) }, flaps }; };
 const LOSE = [4, 1, 3, 0, 5, 2], SIDES = [-1, 1]; // which board of a wing goes with how many flaps left. With more than one of a mod, each of these things stands for more
 const CASE = V(0.13, 0.042, 0.085); // the glass box
 export class ModLooks {
   constructor({ scene, me, P, hands, plank, wood, nails, thud, buzz }) {
     Object.assign(this, { me, P, hands, thud, buzz }); const both = (k, ms) => hands.forEach(h => buzz(h, k, ms));
-    this.bits = new Bits(scene); this.planks = new Planks(scene, plank, wood, nails, thud); this.was = null; this.shake = 0; this.t = 0; this.back = V(); this.fwd = V(); this.yaw = Q();
+    this.bits = new Bits(scene); this.planks = new Planks(scene, plank, wood, nails, thud); this.was = null; this.flaps = 0; this.shake = 0; this.t = 0; this.back = V(); this.fwd = V(); this.yaw = Q();
     this.sleeves = new Parts(scene, SLEEVE, 2, this.bits, (i, o) => { this.bits.sparks(o.p, 7); if (i !== 1 || !this.was) return; thud(1, 0.25, 260); both(1, 120); P.vel.addScaledVector(this.fwd, -1.4); if (P.grounded) P.vel.y += 0.6; }); // the slam
     this.sticks = new Parts(scene, STICK, 4, this.bits, i => { if (i === 3) { thud(0.8, 0.15, 350); both(0.8, 70); } });
     this.laths = new Parts(scene, LATH, 12, this.bits); this.nails = new Parts(scene, NAIL, 12, this.bits, i => { thud(0.22, 0.05, 1800); buzz(hands[i / 6 | 0], 0.35, 15); });
@@ -108,7 +113,8 @@ export class ModLooks {
     this.boxes = [0, 1].map(() => ({ p: V(), q: Q(), kick: 0, last: V(), v: V(), push: V(), in: Array.from({ length: TUNE.fuel.platforms }, () => ({ p: fling(0.01), v: V(), turn: some(-0.4, 0.4) })) }));
   }
   get armed() { return this.sleeves.on; } // the long arms are on
-  flap() { this.shake = 1; this.thud(0.5, 0.25, 700); this.hands.forEach(h => this.buzz(h, 0.5, 50)); }
+  dispose() { const own = [this.bits.mesh, this.drops, this.glass]; for (const o of [...own, this.planks.wood, this.planks.nails, this.sleeves.mesh, this.sticks.mesh, this.laths.mesh, this.nails.mesh, this.small]) { o.removeFromParent(); o.dispose(); } for (const o of own) { o.geometry.dispose(); o.material.dispose(); } this.skin.removeFromParent(); } // the other shapes belong to everybody
+  flap() { this.flaps++; this.shake = 1; this.thud(0.5, 0.25, 700); this.hands.forEach(h => this.buzz(h, 0.5, 50)); }
   plank(s, i) { const b = this.boxes[i]; b.kick = 1; this.bits.sparks(b.p, 5); this.planks.add({ s, p: s.p, q: s.q, from: b.p.clone(), mine: true }); }
   bone(i) { return this.me.limb(i >> 1)[i & 1]; } // 0 to 3: left upper arm, left forearm, and the right ones
   // along: how far down the bone. Boards hang off the back and underside of an arm

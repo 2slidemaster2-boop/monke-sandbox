@@ -1,7 +1,7 @@
 /* The jester menu: three balls are juggled over the left hand, and burst into a crooked board of pieces that never keep still. All of it comes from one number p,
    0 away and 1 open, so closing is opening backwards, like the planks in menu.js. */
 import * as T from '../cubes/three.module.min.js';
-import { box } from './loco.js?v=32';
+import { box } from './loco.js?v=33';
 import { sheet, colourful, spring, part, RED, BLUE, YELLOW, THREE_COLOURS } from './jester-look.js?v=2';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), LEAN = Q().setFromAxisAngle(V(1, 0, 0), -0.3), A = V(), B = V(), C = new T.Color(), some = (a, b) => a + (b - a) * Math.random();

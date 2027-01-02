@@ -1,6 +1,6 @@
 /* The shop's computer: pages for the player's name, room, microphone and a secret code. Colours are on the settings board, see wheel.js. Its keys are in shop.js. Nothing changes before ENTER. */
 import * as T from '../cubes/three.module.min.js';
-import { keys } from './shop.js?v=32';
+import { keys } from './shop.js?v=33';
 import { slapped, INK, ink, merge } from './hats.js?v=6';
 
 export const PAGES = ['NAME', 'ROOM', 'MIC', 'CODE'], MICS = ['ON', 'OFF', 'PUSH TO TALK'];

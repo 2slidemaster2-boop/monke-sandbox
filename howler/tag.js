@@ -1,13 +1,13 @@
 /* Infection: one howler is infected, and whoever gets slapped by one is infected too. Round has the rules and runs on the host of the room, which checks
    everything against where it sees people. Tag is what the player sees of it, in the normal forest. */
 import * as T from '../cubes/three.module.min.js';
-import { Player, capsule } from './loco.js?v=32';
-import { shapes, PIT, SPAWN } from './forest.js?v=32';
-import { Land, where } from './shop.js?v=32';
-import { Mode } from './mode.js?v=32';
-import { isId, int, rows, seg, SPOTS } from './match.js?v=32';
+import { Player, capsule } from './loco.js?v=33';
+import { shapes, PIT, SPAWN } from './forest.js?v=33';
+import { Land, where } from './shop.js?v=33';
+import { Mode } from './mode.js?v=33';
+import { isId, int, rows, seg, SPOTS } from './match.js?v=33';
 import { MENU, MODS } from './hats.js?v=6';
-import { Armory, Room, seat } from './armory.js?v=32';
+import { Armory, Room, seat } from './armory.js?v=33';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0), A = V(), B = V(), near = (dt, k) => 1 - Math.exp(-k * dt);
 const AT = V(-0.2, 0.74, 2.5); shapes.push(Object.assign(capsule(V(-0.2, 0, 2.5), V(-0.2, 0.5, 2.5), 0.05), { look: 'post' }));

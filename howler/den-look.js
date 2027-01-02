@@ -1,9 +1,9 @@
 /* Draws what is behind the vent (den.js), and makes the televisions show other places of the map. Nothing here costs anything while nobody is near. */
 import * as T from '../cubes/three.module.min.js';
 import { INK, ink, merge } from './hats.js?v=6';
-import { toShop, PLACE, TURN } from './shop.js?v=32';
-import { PIT } from './forest.js?v=32';
-import { parts, HIGH, VENT, TVS, DOOR, HALL, PLAY, STANDS, BLOCKS, PITBALLS, SWITCHES, ROOM, inWorld } from './den.js?v=32';
+import { toShop, PLACE, TURN } from './shop.js?v=33';
+import { PIT } from './forest.js?v=33';
+import { parts, HIGH, VENT, TVS, DOOR, HALL, PLAY, STANDS, BLOCKS, PITBALLS, SWITCHES, ROOM, inWorld } from './den.js?v=33';
 import { HAT, sheet, colourful, rainbow, TITLE, RED, BLUE, YELLOW, THREE_COLOURS } from './jester-look.js?v=2';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), C = new T.Color(), m = new T.Matrix4(), ONE = V(1, 1, 1), { clamp } = T.MathUtils, some = (a, b) => a + (b - a) * Math.random();

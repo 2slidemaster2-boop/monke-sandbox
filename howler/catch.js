@@ -1,19 +1,19 @@
 /* "The Howler Games" ("catch" in the code) as the player sees it: the arena, what lies and flies around in it, and what the own hands do there. The rules are in match.js. */
 import * as T from '../cubes/three.module.min.js';
-import { TUNE, box as solid, distance } from './loco.js?v=32';
-import { maps, spot, nextMap, ArenaWorld, CENTRE, LAVA } from './maps.js?v=32';
-import { Match, readView, handicap, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=32';
+import { TUNE, box as solid, distance } from './loco.js?v=33';
+import { maps, spot, nextMap, ArenaWorld, CENTRE, LAVA } from './maps.js?v=33';
+import { Match, readView, handicap, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=33';
 import { MENU, INK, ink, merge } from './hats.js?v=6';
 import { LOOKS, box } from './textures.js';
-import { Mode } from './mode.js?v=32';
+import { Mode } from './mode.js?v=33';
 
-const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), ONE = V(1, 1, 1), m4 = new T.Matrix4();
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), m4 = new T.Matrix4();
 const clamp = T.MathUtils.clamp, TOLD = ['', 'you are a bigger target', 'the first crate is not for you', 'hard hits make you floppy', 'you cannot steal', 'no mods'];
 
 export class Catch extends Mode {
   kind = 'catch';
   constructor(host) {
-    super(host, START, Math.PI / 4, ['THE HOWLER', 'GAMES'], '#ffb52e'); Object.assign(this, { streaks: new Map(), crowns: new Map(), flop: 0, let: [0, 0], stun: 0, sunk: false, count: 0, pick: [0, 0], was: [false, false], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), firm: new Set() }); // firm: crates on the floor that have become solid
+    super(host, START, Math.PI / 4, ['THE HOWLER', 'GAMES'], '#ffb52e'); Object.assign(this, { streaks: new Map(), crowns: new Map(), flop: 0, let: [0, 0], stun: 0, sunk: false, count: 0, pick: [0, 0], was: [false, false], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), jolts: new Map(), firm: new Set() }); // jolts: when a crate was last hit. firm: crates on the floor that have become solid
     this.worlds = maps.map((_, i) => new ArenaWorld(i)); this.map = -1; this.text = ''; this.build(); // map: the last one played here, so whoever is the host picks another
   }
   /* ---------- who is who ---------- */
@@ -39,10 +39,11 @@ export class Catch extends Mode {
     }
     if (my && this.gear) { if (my.menu) this.gear.owned.add(MENU); else this.gear.owned.delete(MENU); for (const mod of this.carry(my.slots)) { this.thud(0.6); this.say(this.gear.on.has(mod) ? 'Another one makes it stronger!' : 'Slap it in your menu to switch it on'); } }
     if (was && was.phase !== s.phase) { if (s.phase === 'go') { this.say(`Go! Grab a menu and slap it on your other arm. No punching or stealing for ${RULES.mercy} seconds`); this.thud(1, 0.3, 800); } if (s.phase === 'end') this.say(s.winner === this.ME ? 'You win!' : s.winner ? `${this.nameOf(s.winner)} wins!` : s.solo ? 'Practice is over' : 'Nobody is left. A draw!'); }
-    if (was) for (const [i, c] of was.crates) { const now = s.crates.get(i); if (!now || now.left < c.left) { this.looks.bits.sparks(c.p, now ? 8 : 20); this.thud(now ? 0.4 : 0.8, now ? 0.08 : 0.2, 700); } }
+    if (was) for (const [i, c] of was.crates) { const now = s.crates.get(i); if (!now || now.left < c.left) { this.jolts.set(i, this.at); this.crack(c.p, now ? now.left : 0); this.splinter(c.p, now ? 12 : 30); } }
   }
+  splinter(p, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, out = V(Math.sin(a), Math.random() * 1.6 - 0.6, Math.cos(a)); this.looks.bits.add(A.copy(out).multiplyScalar(BOX * 1.15).add(p), out.multiplyScalar(1 + Math.random() * 1.5).add(M.set(0, 1.2, 0)), 0.5 + Math.random() * 0.4, 0.02 + Math.random() * 0.03, '#b0865a', '#5d4327', 9.8); } } // from the sides, or the crate would hide them
   enter(my) {
-    const { P } = this; this.on = true; this.flop = 0; this.let = [0, 0]; this.sunk = false; this.stun = 0; this.count = 0; this.was = [false, false]; this.pick = [0, 0]; this.shownAt.clear(); this.map = this.s.map; this.scenes.forEach((g, i) => { g.visible = i === this.map; }); this.dome.material.map = this.skies[this.map]; this.sign.position.copy(CENTRE).y += maps[this.map].sign; this.mild = false;
+    const { P } = this; this.on = true; this.flop = 0; this.let = [0, 0]; this.sunk = false; this.stun = 0; this.count = 0; this.was = [false, false]; this.pick = [0, 0]; this.shownAt.clear(); this.jolts.clear(); this.map = this.s.map; this.scenes.forEach((g, i) => { g.visible = i === this.map; }); this.dome.material.map = this.skies[this.map]; this.sign.position.copy(CENTRE).y += maps[this.map].sign; this.mild = false;
     this.gear = this.bag();
     this.swap(this.worlds[this.map]); this.group.visible = true; if (my && my.alive) { const at = spot(this.map, my.spot); P.spawn(at.p, at.yaw); } else { this.haunt(); this.say('A match is on. You are a ghost until it ends'); }
   }
@@ -138,7 +139,8 @@ export class Catch extends Mode {
     const { s, P } = this, put = (o, p, q, k) => { if (o.count < o.instanceMatrix.count) o.setMatrixAt(o.count++, m4.compose(p, q, k)); }, q = Q(), all = [this.crates, this.chutes, ...[...this.loose.values()].flat()]; for (const o of all) o.count = 0;
     this.lava.offset.set(Math.sin(t * 0.11) * 0.4, t * 0.012); const solids = [];
     for (const [k, c] of s.crates) {
-      const age = this.age(c), y = crateY(age), down = y <= BOX, late = age - (RULES.sky - BOX) / RULES.fall, p = c.p.clone().setY(CENTRE.y + y); q.setFromEuler(new T.Euler(down ? 0 : Math.sin(age * 1.7) * 0.1, c.p.x, down ? 0 : Math.cos(age * 1.3) * 0.1)); put(this.crates, p, q, ONE); if (late < 0.6) put(this.chutes, p, q, M.set(1, down ? 1 - late / 0.6 : 1, 1)); // the chute falls in
+      const age = this.age(c), y = crateY(age), down = y <= BOX, late = age - (RULES.sky - BOX) / RULES.fall, p = c.p.clone().setY(CENTRE.y + y); const hit = performance.now() / 1000 - (this.jolts.get(k) ?? -9), jolt = Math.max(0, 1 - hit / 0.4) ** 2, squash = 0.3 * jolt * Math.cos(hit * 30), rock = 0.12 * jolt * Math.sin(hit * 45); q.setFromEuler(new T.Euler(down ? rock : Math.sin(age * 1.7) * 0.1, c.p.x, down ? rock : Math.cos(age * 1.3) * 0.1)); put(this.crates, A.copy(p).setY(p.y - BOX * squash), q, M.set(1 + squash / 2, 1 - squash, 1 + squash / 2)); // a hit squashes it, and it rocks
+      if (late < 0.6) put(this.chutes, p, q, M.set(1, down ? 1 - late / 0.6 : 1, 1)); // the chute falls in
       if (down) { const o = Object.assign(solid(p, V(BOX, BOX, BOX), Q().setFromAxisAngle(UP, c.p.x)), { crate: true, age: 0 }); if (distance(o, P.head, M) > 0.2 && distance(o, A.copy(P.head).setY(P.head.y - TUNE.bodyDrop), M) > 0.2) this.firm.add(k); if (this.firm.has(k)) solids.push(o); } // never turns solid around somebody
     }
     P.world.extra = P.world.extra.filter(o => !o.crate).concat(solids);

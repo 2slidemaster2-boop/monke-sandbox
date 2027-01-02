@@ -2,7 +2,7 @@
    Everything about the opening comes from one number p, 0 away and 1 open, like in menu.js. The rules (how many, how strong) are in the Wallet in hats.js. */
 import * as T from '../cubes/three.module.min.js';
 import { INK, ink, merge, MODS, SLOTS, PLUS, SIZES } from './hats.js?v=6';
-import { mix, unmix, disc } from './wheel.js?v=32';
+import { mix, unmix, disc } from './wheel.js?v=33';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), Z = V(0, 0, 1), LEAN = Q().setFromAxisAngle(V(1, 0, 0), -0.3), { clamp } = T.MathUtils, some = (a, b) => a + (b - a) * Math.random(), part = (p, from, to) => clamp((p - from) / (to - from), 0, 1), spring = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
 const OPEN = 1.5, CLOSE = 0.7, W = 0.5, H = 0.4, COLS = 11, ROWS = 9, STEEL = '#9aa5ab', BAR = '#2b3238', WARM = '#ffd9a0', A = V(), B = V(); // seconds and metres

@@ -2,31 +2,31 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
-import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=32';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=32';
-import { Computer, isColour } from './computer.js?v=32';
-import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=32'; // also cuts the doorway into the cliff
-import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=32';
-import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=32';
-import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=32';
-import { walls, Room, seat, targets } from './armory.js?v=32';
-import { Mode } from './mode.js?v=32';
-import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=32';
-import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=32';
-import { advance, MARKS, PLANKS } from './menu.js?v=32';
+import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=33';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=33';
+import { Computer, isColour } from './computer.js?v=33';
+import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=33'; // also cuts the doorway into the cliff
+import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=33';
+import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=33';
+import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=33';
+import { walls, Room, seat, targets } from './armory.js?v=33';
+import { Mode } from './mode.js?v=33';
+import { Parts, Bits, Planks, readPlanks, sayPlanks, readMods, sayMods } from './fx.js?v=33';
+import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=33';
+import { advance, MARKS, PLANKS } from './menu.js?v=33';
 import { behind } from './mirror.js?v=3';
 import { sentences } from './voice.js?v=2';
 import { tidy } from './ears.js?v=1';
-import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=32';
+import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=33';
 import { Gate, make as newCode, unlock, sign, nonce } from './key.js?v=1';
 import { ADMINS } from './admins.js?v=2';
-import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=32';
-import { Wheel, mix, unmix } from './wheel.js?v=32';
-import { toShop } from './shop.js?v=32';
-import { spot as onPlate, SteamMenu } from './steam.js?v=32';
-import { Throne, BUTTON } from './krillion.js?v=32';
-import { Closet, pickTitle } from './closet.js?v=32';
-import { readBanana, sayBanana } from './banana.js?v=32';
+import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=33';
+import { Wheel, mix, unmix } from './wheel.js?v=33';
+import { toShop } from './shop.js?v=33';
+import { spot as onPlate, SteamMenu } from './steam.js?v=33';
+import { Throne, BUTTON } from './krillion.js?v=33';
+import { Closet, pickTitle } from './closet.js?v=33';
+import { readBanana, sayBanana } from './banana.js?v=33';
 import { HATS, GOODS, MENU, STEAM, BUNDLE, SLOTS, PLUS, SIZES, MODS, price, LINES, Wallet, isEarly, isHat, slapped } from './hats.js?v=6';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
@@ -532,6 +532,10 @@ assert.doesNotMatch(readFileSync(new URL('./index.html', import.meta.url), 'utf8
   for (const [x, z] of [[2, -6], [6.5, 1], [-8.7, 1.5]]) { p = new Player(new Land(PIT)); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(x, 0.6, z)); run(p, 20); for (let i = 0; i < 1500; i++) { p.fuel[F] = 2; if (i % 50 === 0) { p.release(); p.shoot(p.head, dir()); } p.step(dt); assert.ok([p.head.x, p.head.y, p.head.z].every(Number.isFinite)); const a = local(p.head); if (i % 50 === 49 && x < 0) assert.ok(where(p.head).trophy || where(p.head).shop, `out at ${a.toArray()}`); assert.ok(!shop.some(o => distance(o, p.head, n) < TUNE.headR - 0.12), `in a wall at ${a.toArray()}`); } }
   for (let i = 0; i < 6; i++) { p = new Player(new Land(PIT)); p.headL.set(0, 1, 0); rest(p); p.spawn(SPAWN); for (let k = 0; k < 1500; k++) { p.fuel[F] = 2; if (k % 60 === 0) { p.release(); p.shoot(p.head, dir().add(V(0, 0.5, 0))); } p.step(dt); assert.ok(p.head.y > (p.world.open(p.head) ? PIT.floor : 0), 'under the ground'); } } }
 // what friends say about theirs
+// the mods friends see: what is said comes back, and nonsense is no mods or not too much of them
+{ const q = make(); q.many = { fly: 2, 'long-arms': 1 }; q.reach = 1.8; q.fuel.fly = 7; q.fuel['sticky-walls'] = 0; const back = readMods(JSON.parse(JSON.stringify(sayMods({ fly: true, 'long-arms': true, 'sticky-walls': true, platforms: true }, q, 103))));
+  assert.deepEqual(back, { on: { 'long-arms': true, fly: true, 'sticky-walls': true }, long: 1.8, fuel: { fly: 4, 'sticky-walls': 0 }, flaps: 3 }); const none = readMods(sayMods({}, q, 0)); assert.ok(!Object.values(none.on).some(Boolean) && none.long === 1);
+  for (const junk of [undefined, null, 5, 'x', {}, [], [1, 2, 3], [1, 2, 3, '4'], [NaN, 1, 1, 1], [18.5, 1, 1, 1], [1, 1, 1, 1, 1], { length: 4 }]) assert.deepEqual(readMods(junk), none); const most = readMods([1e9, 1e9, 1e9, -1e9]); near(most.long, 3.4, 1e-9); assert.deepEqual(most.fuel, { fly: 6, 'sticky-walls': 5 }); }
 { const at = V(1, 2, 3), rope = { p: V(5, 6, 7), on: true }, a = readBanana(JSON.parse(JSON.stringify(sayBanana(true, rope))), at); assert.ok(a.stuck && a.to.distanceTo(rope.p) < 1e-9 && readBanana(sayBanana(true, null), at) && !readBanana(sayBanana(false, rope), at)); for (const junk of [undefined, null, 0, 2, true, 'x', {}, [], [1, 2, 3], [1, 2, '3', 1], [1e9, 0, 0, 1], [NaN, 0, 0, 1], [0, 0, 0, 1, 1]]) assert.equal(readBanana(junk, at), null); }
 // the steam menu: empty at first, at most two of the same, and nothing in it is on by itself
 { let kept; const save = s => { kept = s; }, buy = (w, i, t) => { w.press(i, t); return w.press(i, t + 2); }, B = MODS.indexOf('banana-blaster'); let w = new Wallet(null, save); assert.ok(buy(w, STEAM, 0) && w.menu === STEAM && w.slots.length === SLOTS && w.slots.every(s => s === -1)); assert.ok(buy(w, 'fly', 9) && !w.flip('fly'), 'not in the menu yet'); assert.ok(w.put(1, 5) && !w.put(1) && !w.put(0) && !w.put(9) && w.flip('fly'));
