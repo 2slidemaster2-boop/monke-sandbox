@@ -45,7 +45,7 @@ import * as T from '../cubes/three.module.min.js';
 import { Player, World, Flaps, TUNE, distance } from './loco.js?v=9';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=9';
 import { Land, where, buttons, HOLE } from './shop.js?v=12'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=14';
+import { drawShop } from './shop-look.js?v=15';
 import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
 import { ModMenu, PLANKS } from './menu.js?v=9';
 import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=2';
@@ -416,7 +416,7 @@ function frame(dt, fr) {
   const under = P.world.depth(HD) > 0, t = performance.now() / 1000; cave.visible = under; twigSkin.visible = murk.visible = !under; sc.fog.near = under ? 0 : 14; sc.fog.far = under ? 30 : 75;
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
   const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); }); me.wear(wallet.worn);
-   shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t);
+   shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t, at.trophy);
   buddy.update(dt, t, HD, VR.on ? P.hands : null); if ($('buddy').textContent !== buddy.state) { $('buddy').textContent = buddy.state; $('buddy').hidden = !buddy.on; }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
   const left = fuelText(); if ($('fuel').textContent !== left) { $('fuel').textContent = left; $('fuel').hidden = !left; if (left) label(fuelTag, left, 0.035); }

@@ -2,7 +2,7 @@
    The glass is that camera's near plane, so every pixel is used and nothing behind the mirror gets in the way. One picture per eye. */
 import * as T from '../cubes/three.module.min.js';
 
-const M = new T.Matrix4(), BACK = new T.Quaternion(0, 1, 0, 0), F = new T.Frustum(), FAR = 20;
+const M = new T.Matrix4(), BACK = new T.Quaternion(0, 1, 0, 0), F = new T.Frustum(), FAR = 200; // as far as the view, for the planets outside the trophy room
 export function behind(cam, eye, w, h) { // eye: in the mirror's own space, x right, y up, z out of the glass
   cam.position.set(eye.x, eye.y, -eye.z); cam.quaternion.copy(BACK);
   cam.projectionMatrix.makePerspective(eye.x - w / 2, eye.x + w / 2, h / 2 - eye.y, -h / 2 - eye.y, eye.z, eye.z + FAR); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
