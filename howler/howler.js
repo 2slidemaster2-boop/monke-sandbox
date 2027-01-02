@@ -324,11 +324,11 @@ export class Howler {
   // eye position, head turn, hands [{ p, q, curl: [thumb, index, middle], sway: how soft fingers bend, if they are, long: how many times too far away for its own arm, which then ends early }] left then right, mouth 0..1
   pose(eye, look, hands, mouth, dt) {
     const B = this.b, H = B[at.head], O = B[at.body];
-    H.position.copy(a.set(0, -0.02, 0.09).multiplyScalar(SIZE).applyQuaternion(look)).add(eye); H.quaternion.copy(look).multiply(FLIP);
+    H.position.copy(a.set(0, -0.02, 0.09).multiplyScalar(SIZE).applyQuaternion(look)).add(eye); H.quaternion.copy(look).multiply(FLIP); if (this.roll) H.quaternion.premultiply(this.roll); // roll: tumbling, see catch.js
     a.set(0, 0, -1).applyQuaternion(look); b.set(0, 1, 0).applyQuaternion(look).multiplyScalar(-a.y).add(a); // still right when looking straight down
     const to = Math.atan2(b.x, b.z); if (this.yaw === null) this.yaw = to;
     this.yaw += Math.atan2(Math.sin(to - this.yaw), Math.cos(to - this.yaw)) * (1 - Math.exp(-10 * dt));
-    O.quaternion.setFromAxisAngle(b.set(0, 1, 0), this.yaw); O.position.copy(H.position).add(a.set(0, -0.49, -0.03).multiplyScalar(SIZE).applyQuaternion(O.quaternion));
+    O.quaternion.setFromAxisAngle(b.set(0, 1, 0), this.yaw); if (this.roll) O.quaternion.premultiply(this.roll); O.position.copy(H.position).add(a.set(0, -0.49, -0.03).multiplyScalar(SIZE).applyQuaternion(O.quaternion));
     [1, -1].forEach((s, i) => {
       const m = at.arms[i], h = hands[i], S = a.set(s * 0.16, 0.29, 0).multiplyScalar(SIZE).applyQuaternion(O.quaternion).add(O.position);
       B[m.hand].quaternion.copy(h.q).multiply(GRIP[i]);

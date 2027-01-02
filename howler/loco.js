@@ -34,6 +34,7 @@ export const TUNE = {
   stride: { least: 0.8, last: 0.2, gap: 0.25, top: 6, lift: 0.8, shove: 1.5, leap: 2, cling: 0.5, more: 0.5, rise: 0.4 }, // a push along a wall: slowest hand, seconds it works, seconds between two, fastest run, speed up, up off the blue band, off the wall for sticky hands to leave it, how fast a push pulls them back to it, how much further they get than bare ones, and how much of a run goes up
   flap: [2.4, 4.2], soar: 0.5, glide: [1.2, 2.6],          // wings: how fast a weak and a strong flap go up, how much gravity is left, and how fast they come down with boards and without
   fuel: { fly: 6, 'sticky-walls': 5, platforms: 5 },       // flaps, seconds on a wall and how many platforms, until the next time on real ground
+  arms: [1.8, 0.4, 2.6], ledge: 0.15,         // how many times as long arms are with one pair, what every other pair adds, and the most. And how near an edge sticky hands hold it: half as far again as the 10 cm a hand is wide
   lift: 1.1, waterDrag: 0.9, paddle: 0.8, slice: 0.15, // swimming, not part of the original: see swim()
 };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ID = new Quaternion();
@@ -157,13 +158,16 @@ export class Player {
     this.winged = false; this.soar = false; // wings are on, and carrying the body since the last flap
     this.sticky = false; this.slabs = []; // the platforms that have not fallen yet
     this.stride = [0, 1].map(() => ({ arm: V(), t: 0, free: true })); this.pace = 0; this.near = 0; // pushes along walls: each hand's own, seconds until the next one counts, and how long sticky hands still count as running
+    this.many = {}; this.grab = [false, false]; this.ledge = [null, null]; // how many of each mod, which hands are closed to hold an edge, and what they hold: { s, p }
     this.fuel = { ...TUNE.fuel }; this.floor = false; // what is left for the mods, and whether the body is on something other than its own platforms
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
   toWorld(l, out = V()) { return out.copy(l).applyQuaternion(this.q).add(this.pos); }
   setYaw(a) { this.yaw = a; this.q.setFromAxisAngle(UP, a); }
   // hands restart at the head, so their next sweep can never begin inside something
-  resetHands() { this.hands.forEach(h => h.copy(this.lastHead)); this.touching = [false, false]; }
+  resetHands() { this.hands.forEach(h => h.copy(this.lastHead)); this.touching = [false, false]; this.ledge = [null, null]; }
+  full(mod) { return TUNE.fuel[mod] * Math.max(1, this.many[mod] || 1); } // every one of the same mod brings its own fuel
+  get armLength() { const [one, more, most] = TUNE.arms; return Math.min(most, one + more * Math.max(0, (this.many['long-arms'] || 1) - 1)); }
   spawn(p, yaw = 0) {
     this.setYaw(yaw); this.pos.set(0, 0, 0); this.pos.subVectors(p, this.toWorld(this.headL));
     this.head.copy(p); this.lastHead.copy(p); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0);
@@ -208,7 +212,7 @@ export class Player {
   }
 
   step(dt) {
-    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.run(dt); this.burn(dt);
+    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); this.cling(); this.stretch(dt); this.body(() => this.physics(dt)); this.update(dt); this.run(dt); this.burn(dt);
     if (!this.winged || this.grounded || this.touching.some(t => t)) this.soar = false;
   }
   // one flap of the wings, from 0 weak to 1 strong, and the way it pushes sideways. False when there is no board left to flap
@@ -223,7 +227,7 @@ export class Player {
     const T = TUNE.stride, sticky = this.sticky && this.fuel['sticky-walls'] > 0, v = this.vel; this.pace -= dt; this.near = sticky && !this.grounded ? this.near - dt : 0;
     this.stride.forEach((o, i) => {
       const arm = this.arm(i), u = arm.clone().sub(o.arm).divideScalar(-dt).applyQuaternion(this.q); o.arm.copy(arm); // the way this hand pushes the body
-      const g = !this.grounded && this.wall(this.hands[i]); if (!g) { o.free = true; o.t = 0; return; }
+      const g = !this.grounded && !this.ledge[i] && this.wall(this.hands[i]); if (!g) { o.free = true; o.t = 0; return; }
       if (v.y < -g.s.sag) { const over = -g.s.sag - v.y; v.y += Math.min(over, (over * 5 + TUNE.gravity) * dt); } // rubbing down it is no faster than this
       const up = u.projectOnPlane(g.n).y; u.setY(0); const fast = u.length(), along = sticky && fast >= T.least && u.dot(v) > -0.5 * fast; if (up < T.least && !along) { o.t = 0; return; } // the other way is a hand reaching forward
       if (o.free && this.pace <= 0) { o.free = false; o.t = T.last; this.pace = T.gap; } if (o.t <= 0) return; o.t -= dt; if (sticky) this.near = 0.3;
@@ -233,9 +237,9 @@ export class Player {
   }
   // running along a wall uses up fuel. Standing on real ground, on the feet or the hands, brings all of it back
   burn(dt) {
-    const F = this.fuel, stuck = this.near > 0, real = i => { const g = this.touching[i] && this.nearest(this.hands[i]); return g && g.n.y > 0.7 && !this.slabs.includes(g.s); };
+    const F = this.fuel, stuck = this.near > 0 || this.ledge.some(Boolean) && !this.floor, real = i => { const g = this.touching[i] && this.nearest(this.hands[i]); return g && g.n.y > 0.7 && !this.slabs.includes(g.s); };
     if (stuck) F['sticky-walls'] = Math.max(0, F['sticky-walls'] - dt);
-    if (!stuck && Object.keys(F).some(k => F[k] < TUNE.fuel[k]) && (this.floor || real(0) || real(1))) Object.assign(F, TUNE.fuel);
+    const full = k => F[k] === this.full(k); if (!Object.keys(F).every(full)) for (const k in F) F[k] = !stuck && (this.floor || real(0) || real(1)) ? this.full(k) : Math.min(F[k], this.full(k));
   }
 
   /* What Unity's rigidbody does between updates: gravity, then head ball and body capsule against the world */
@@ -287,12 +291,31 @@ export class Player {
   smooth(p) { const g = this.nearest(p); return g && g.s.slick ? g.n : null; }
   // the wall at this point that hands skate over and push along: the blue band, or with sticky every big flat one. Never one that hangs over, a floor or an edge
   wall(p, sticky) { const g = this.nearest(p); return g && Math.abs(g.n.y - 0.3) < 0.35 && !g.s.slick && (g.s.sag || sticky && g.s.half && g.s.half.y > 0.5) ? g : null; }
+  // the nearest upper edge of a box that a sticky hand here could hold: nothing else may cover it, or it is only a seam between two of them
+  edge(p) {
+    const W = this.world, u = V(), l = V(), c = V(), out = V(), t = V(), n = V(); let best = TUNE.ledge, to = null; const clear = (...o) => { t.copy(c); o.forEach(([d, k]) => t.addScaledVector(d, k)); return !W.near.some(s => distance(s, t, n) < 0.005) && (t.y > 0 || W.open(t)); };
+    for (const s of W.near) {
+      if (s.kind !== 'box' || s.soft || s.crate || s.slick || s.sag || distance(s, p, n) > TUNE.ledge) continue; u.copy(UP).applyQuaternion(s.inv); const k = ['x', 'y', 'z'].find(a => Math.abs(u[a]) > 0.9); if (!k) continue; l.copy(p).sub(s.p).applyQuaternion(s.inv);
+      for (const a of ['x', 'y', 'z']) if (a !== k) for (const side of [-1, 1]) {
+        for (const b of ['x', 'y', 'z']) c[b] = Math.min(s.half[b], Math.max(-s.half[b], l[b])); c[k] = Math.sign(u[k]) * s.half[k]; c[a] = side * s.half[a]; const d = c.distanceTo(l); if (d > best) continue;
+        c.applyQuaternion(s.q).add(s.p); out.set(0, 0, 0)[a] = side; out.applyQuaternion(s.q); if (clear([out, 0.08], [UP, -0.01]) && clear([UP, 0.08], [out, -0.02])) { best = d; to = s; }
+      }
+    }
+    return to;
+  }
+  holds(i) { return !!this.ledge[i] || this.sticky && this.fuel['sticky-walls'] > 0 && !!this.edge(this.hands[i]); }
+  cling() { // hands close on an edge where they are, so that never pulls the body
+    for (const i of [0, 1]) {
+      const o = this.ledge[i]; if (o && !(this.grab[i] && this.sticky && this.fuel['sticky-walls'] > 0 && this.world.near.includes(o.s))) this.ledge[i] = null;
+      if (!this.ledge[i] && this.grab[i] && this.holds(i)) this.ledge[i] = { s: this.edge(this.hands[i]), p: this.hands[i].clone() };
+    }
+  }
   /* Player.Update */
   update(dt) {
     const T = TUNE, W = this.world, now = [false, false], first = [V(), V()], was = this.touching, slip = [null, null], move = V(), sticky = this.sticky && this.fuel['sticky-walls'] > 0;
     this.toWorld(this.headL, this.head);
     for (const i of [0, 1]) {
-      const cur = this.hand(i);
+      const cur = this.hand(i); if (this.ledge[i]) { first[i].copy(this.ledge[i].p).sub(cur); this.vel.set(0, 0, 0); now[i] = true; continue; }
       const d = cur.clone().sub(this.hands[i]); d.y -= 2 * 9.8 * dt * dt;
       const end = this.slideCast(this.hands[i], T.handR, d, T.precision, 0.001); slip[i] = end && (this.smooth(end) || (this.wall(end) || {}).n);
       if (slip[i]) { first[i].copy(slip[i]).multiplyScalar(Math.max(0, end.sub(cur).dot(slip[i]))); this.vel.addScaledVector(slip[i], -Math.min(0, this.vel.dot(slip[i]))); now[i] = true; } // it only pushes
@@ -317,6 +340,7 @@ export class Player {
     this.pos.add(move); this.head.add(move); this.lastHead.copy(this.head);
 
     for (const i of [0, 1]) {
+      if (this.ledge[i]) { this.hands[i].copy(this.ledge[i].p); now[i] = true; continue; }
       const cur = this.hand(i), both = (now[0] || was[0]) && (now[1] || was[1]);
       const end = this.slideCast(this.hands[i], T.handR, cur.clone().sub(this.hands[i]), T.precision, slip[i] ? 1 : both ? T.slide : 0.001);
       if (end) { if (!slip[i] || !W.near.some(s => distance(s, end, first[i]) < 0.01)) this.hands[i].copy(end); /* never slid into a seam */ now[i] = true; slip[i] = slip[i] || (this.wall(end) || {}).n; } else { this.hands[i].copy(cur); }
@@ -327,11 +351,11 @@ export class Player {
     this.avg.addScaledVector(v, 1 / T.history).addScaledVector(old, -1 / T.history); old.copy(v); this.lastPos.copy(this.pos);
     for (const n of slip) if (n && this.avg.dot(n) > (sticky && n.y > -0.05 ? T.stride.leap : T.velocityLimit)) /* red leans over */ this.vel.addScaledVector(n, Math.max(0, Math.min(T.maxJump, this.avg.dot(n) * T.jumpMul) - this.vel.dot(n)));
     if ([0, 1].some(i => now[i] && !slip[i]) && this.avg.length() > T.velocityLimit) this.vel.copy(this.avg).multiplyScalar(T.jumpMul).clampLength(0, T.maxJump);
-    if (sticky && !this.grounded) for (const i of [0, 1]) { const g = now[i] && !slip[i] && this.wall(this.hands[i], true), off = g ? this.vel.dot(g.n) : 9, to = this.near === 0.3 ? -T.stride.cling : 0; if (off > to && off < T.stride.leap) this.vel.addScaledVector(g.n, to - off); } // sticky hands do not throw the body off a wall by accident, only by a real push, and a stroke leans it in so that the next hand gets there
+    if (sticky && !this.grounded) for (const i of [0, 1]) { const g = now[i] && !slip[i] && !this.ledge[i] && this.wall(this.hands[i], true), off = g ? this.vel.dot(g.n) : 9, to = this.near === 0.3 ? -T.stride.cling : 0; if (off > to && off < T.stride.leap) this.vel.addScaledVector(g.n, to - off); } // sticky hands do not throw the body off a wall by accident, only by a real push, and a stroke leans it in so that the next hand gets there
 
     for (const i of [0, 1]) { // let go of a hand that was left too far behind, if nothing is in its way
       const cur = this.hand(i), d = cur.clone().sub(this.head);
-      if (now[i] && cur.distanceTo(this.hands[i]) > T.unstick && !W.cast(this.head, T.handR * T.precision, d, d.length() - T.handR)) { this.hands[i].copy(cur); now[i] = false; }
+      if (now[i] && cur.distanceTo(this.hands[i]) > T.unstick && !W.cast(this.head, T.handR * T.precision, d, d.length() - T.handR)) { this.hands[i].copy(cur); now[i] = false; this.ledge[i] = null; }
     }
     this.touching = now;
   }

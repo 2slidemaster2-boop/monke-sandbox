@@ -2,7 +2,7 @@
    and every platform in the room. Only looks: nothing here is solid. One draw call for each kind of thing, and none while it is not there. */
 import * as T from '../cubes/three.module.min.js';
 import { INK, ink, merge } from './hats.js?v=5';
-import { TUNE } from './loco.js?v=9';
+import { TUNE } from './loco.js?v=10';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), DOWN = V(0, -1, 0), UP = V(0, 1, 0), { clamp } = T.MathUtils;
 const some = (a, b) => a + (b - a) * Math.random(), fling = k => V(some(-k, k), some(-k, k), some(-k, k)), spring = k => k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
@@ -88,7 +88,7 @@ export class Planks {
 }
 
 /* ---------- my own four mods ---------- */
-const LOSE = [4, 1, 3, 0, 5, 2], SIDES = [-1, 1]; // which board of a wing goes with how many flaps left
+const LOSE = [4, 1, 3, 0, 5, 2], SIDES = [-1, 1]; // which board of a wing goes with how many flaps left. With more than one of a mod, each of these things stands for more
 const CASE = V(0.13, 0.042, 0.085); // the glass box
 export class ModLooks {
   constructor({ scene, me, P, hands, plank, wood, nails, thud, buzz }) {
@@ -132,12 +132,12 @@ export class ModLooks {
     this.sleeves.list.forEach(o => { if (o.is === 'come') for (let n = 0; n < 5; n++) this.bits.flame(A.copy(DOWN).applyQuaternion(o.q).multiplyScalar(LIMB + 0.02).add(o.p), E.copy(this.fwd).multiplyScalar(some(1, 3)), dt); }); // rockets at the far end
     // wings. Every flap costs one board on each side, and they come back with the fuel
     this.shake = Math.max(0, this.shake - dt * 3);
-    if (on.fly) LOSE.forEach((j, lasts) => { for (const i of [j, j + 6]) for (const o of [this.laths, this.nails]) { const is = o.list[i].is; if (lasts >= fuel.fly) { if (is === 'on') { o.fall(i); this.bits.sparks(o.list[i].p, 2); } } else if (is === 'gone') o.set(i, 'come', o === this.nails ? 0.1 : 0.3, (o === this.nails ? 0.35 : 0) + lasts * 0.04); } });
+    if (on.fly) LOSE.forEach((j, lasts) => { for (const i of [j, j + 6]) for (const o of [this.laths, this.nails]) { const is = o.list[i].is; if (lasts >= fuel.fly * TUNE.fuel.fly / P.full('fly')) { if (is === 'on') { o.fall(i); this.bits.sparks(o.list[i].p, 2); } } else if (is === 'gone') o.set(i, 'come', o === this.nails ? 0.1 : 0.3, (o === this.nails ? 0.35 : 0) + lasts * 0.04); } });
     const from = (i, p, q, o) => { p.set(i * 1.7, 0.3, 0.3).applyQuaternion(this.yaw).add(head); q.copy(o.q).multiply(Q().setFromAxisAngle(UP, i * 2)); }, lath = (i, o) => {
       const j = i % 6, b = this.bone((i / 6 | 0) * 2 + (j > 2)); this.rig(o, b, 0.035 + j % 3 * 0.105, 0.095); o.q.multiply(Q().setFromEuler(new T.Euler(0.14 * Math.sin(j * 5), (j % 2 ? 0.12 : -0.08) + this.shake * 0.35 * Math.sin(t * 60 + j), 0))); o.s.set(1, 1, j === 5 ? 0.75 : 0.9 + j % 2 * 0.15); };
     this.sticks.update(dt, (i, o) => { const b = this.bone(i); this.rig(o, b, 0, 0.1); o.s.set(1, b.scale.y, 1); }, (i, p, q, o) => from(SIDES[i >> 1], p, q, o));
     this.laths.update(dt, lath, (i, p, q, o) => from(SIDES[i / 6 | 0], p, q, o)); this.nails.update(dt, lath, (i, p, q, o) => { q.copy(o.q); p.set(0.14, 0, 0).applyQuaternion(q).add(o.p); });
-    this.slime(dt, on['sticky-walls'] && fuel['sticky-walls'] > 0, /* dry hands are ordinary hands again */ fuel['sticky-walls'] / TUNE.fuel['sticky-walls']); this.cases(dt, on.platforms);
+    this.slime(dt, on['sticky-walls'] && fuel['sticky-walls'] > 0, /* dry hands are ordinary hands again */ fuel['sticky-walls'] / P.full('sticky-walls')); this.cases(dt, on.platforms);
     for (const o of this.planks.list) if (o.mine && !P.slabs.includes(o.s)) o.gone = true;
     this.planks.update(dt); this.bits.update(dt);
   }
@@ -164,7 +164,7 @@ export class ModLooks {
       b.p.set(SIDES[i] * 0.02, 0.01 + 0.055 * size, 0.045).applyQuaternion(h.q).add(h.p); put(this.glass, b.p, b.q, S.copy(CASE).multiplyScalar(Math.max(0.05, size) * (1 + b.kick * 0.2)), WHITE);
       A.subVectors(h.p, b.last).divideScalar(dt); b.last.copy(h.p); b.push.subVectors(b.v, A).clampLength(0, 6); b.v.copy(A); E.set(0, -3 * dt, 0).addScaledVector(b.push, 0.25).applyQuaternion(B.copy(b.q).invert()); // gravity, and being left behind
       b.in.forEach((o, n) => {
-        if (n >= this.P.fuel.platforms) return; o.v.add(E).addScaledVector(A.copy(o.p).setY(0), -dt * 2); o.p.addScaledVector(o.v, dt); o.turn += o.v.x * dt * 12;
+        if (n >= this.P.fuel.platforms * TUNE.fuel.platforms / this.P.full('platforms')) return; o.v.add(E).addScaledVector(A.copy(o.p).setY(0), -dt * 2); o.p.addScaledVector(o.v, dt); o.turn += o.v.x * dt * 12;
         for (const [a, room] of [['x', 0.024], ['y', 0.013], ['z', 0.018]]) if (Math.abs(o.p[a]) > room) { o.p[a] = Math.sign(o.p[a]) * room; o.v[a] *= -0.45; }
         put(this.small, A.set(0, n * 0.0015, 0).add(o.p).multiplyScalar(size).applyQuaternion(b.q).add(b.p), Q().setFromAxisAngle(UP, clamp(o.turn, -0.5, 0.5)).premultiply(b.q), S.setScalar(0.12 * size), WHITE);
       });

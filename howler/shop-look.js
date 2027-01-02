@@ -1,12 +1,12 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=13';
+import { pieces, PLACE, TURN } from './shop.js?v=14';
 import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5';
-import { TUNE } from './loco.js?v=9';
-import { PLANKS, TALL, THICK } from './menu.js?v=10';
+import { TUNE } from './loco.js?v=10';
+import { PLANKS, TALL, THICK } from './menu.js?v=11';
 import { Mirror } from './mirror.js?v=3';
-import { Howler, headShape, dyes } from './howler.js?v=15';
+import { Howler, headShape, dyes } from './howler.js?v=16';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);

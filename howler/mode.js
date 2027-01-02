@@ -1,7 +1,7 @@
 /* What the game modes share: the sign that starts them, and one host that decides while everybody else asks and listens. See catch.js and tag.js. */
 import * as T from '../cubes/three.module.min.js';
-import { World, box as solid, distance } from './loco.js?v=9';
-import { INK, ink, merge, slapped } from './hats.js?v=5';
+import { TUNE, World, box as solid, distance } from './loco.js?v=10';
+import { INK, ink, merge, slapped, MODS } from './hats.js?v=5';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), M = V(), clock = () => performance.now() / 1000;
 const TELL = 0.1, LOST = 6, REST = 10, ASLEEP = 6; // seconds: between two snapshots, without news before a match is given up, between two matches, and without a sign of life before somebody is not playing
@@ -30,8 +30,17 @@ class Sign { // a board on a post that has to be slapped twice
 export class Mode {
   constructor(host, at, turn, title, colour) { // host: what it needs of the game, see index.html
     Object.assign(this, host, { on: false, match: null, s: null, room: null, gear: null, heard: 0, told: 0, last: '', sent: {} });
+    this.land = this.P.world; this.jump = [TUNE.jumpMul, TUNE.maxJump];
     this.post = new Sign(host, at, turn, title, colour, () => this.busy || this.other.busy, () => { if (this.master) this.begin(); else { this.room.ask({ g: this.kind, e: 'start' }); this.hoping = clock() + 3; } });
   }
+  // mods that are only for this match, like a Wallet: their own things wait
+  bag() { const owned = new Set(), on = new Set(); return { owned, on, slots: Array(5).fill(-1), flip: mod => { if (!owned.has(mod)) return false; if (!on.delete(mod)) on.add(mod); return true; } }; }
+  carry(slots) { // what is in the places of the menu now. Returns the mods there are more of than before
+    const { gear } = this, many = (list, i) => list.filter(s => s === i).length, got = MODS.filter((_, i) => many(slots, i) > many(gear.slots, i)); gear.slots = slots;
+    MODS.forEach((mod, i) => { if (slots.includes(i)) gear.owned.add(mod); else { gear.owned.delete(mod); gear.on.delete(mod); } }); return got;
+  }
+  swap(world) { const { P, planks } = this; P.world.extra = []; P.slabs = []; P.world = world; world.extra = []; P.fuel = { ...TUNE.fuel }; planks.open = false; planks.p = 0; this.retune(); }
+  speed(k) { TUNE.jumpMul = this.jump[0] * k; TUNE.maxJump = this.jump[1] * k; } // how far a push throws the body
   get busy() { return this.on || !!this.match; }
   me() { return this.s && this.s.players.get(this.ME); }
   get master() { const r = this.net(); return !r || !r.connected() || r.hosting(); } // alone, or the host of the room

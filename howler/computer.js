@@ -1,6 +1,6 @@
 /* The shop's computer: pages for the player's name, fur colour, room and microphone. Its keys are in shop.js. Nothing changes before ENTER. */
 import * as T from '../cubes/three.module.min.js';
-import { keys } from './shop.js?v=13';
+import { keys } from './shop.js?v=14';
 import { slapped, INK, ink, merge } from './hats.js?v=5';
 
 export const PAGES = ['NAME', 'COLOR', 'ROOM', 'MIC'], MICS = ['ON', 'OFF', 'PUSH TO TALK'];
