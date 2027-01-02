@@ -1,14 +1,14 @@
 /* The Trickster's powers. He can only ask: every game checks his signature (key.js) and then, for itself, whether what he did could have happened to its own player.
    Nothing works during a game mode or on somebody in the shop, and everybody gets their normal self back when it is over, when he leaves or when a mode starts. */
 import * as T from '../cubes/three.module.min.js';
-import { distance } from './loco.js?v=33';
-import { where } from './shop.js?v=33';
-import { inDen, area } from './den.js?v=33';
+import { distance } from './loco.js?v=34';
+import { where } from './shop.js?v=34';
+import { inDen, area } from './den.js?v=34';
 import { MODS, slapped } from './hats.js?v=6';
 import { Gate, unlock, sign } from './key.js?v=1';
-import { HAMMA, CARR, INSTANT, GLONG, TUNNEL, BOO, WAIT, LAST, WEARS, NOTHING, readState, readEvent, counts, knock, tall, free, Drive, painting, otherSide } from './jester-rules.js?v=33';
+import { HAMMA, CARR, INSTANT, GLONG, TUNNEL, BOO, WAIT, LAST, WEARS, NOTHING, readState, readEvent, counts, knock, tall, free, Drive, painting, otherSide } from './jester-rules.js?v=34';
 import { Costume, flickers, spring, part, EYE, SEATS, MORPH, THREE_COLOURS } from './jester-look.js?v=2';
-import { JesterMenu } from './jester-menu.js?v=33';
+import { JesterMenu } from './jester-menu.js?v=34';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), { clamp } = T.MathUtils, near = (dt, k) => 1 - Math.exp(-k * dt), clock = () => performance.now() / 1000;
 

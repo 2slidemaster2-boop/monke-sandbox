@@ -1,11 +1,11 @@
 /* "The Howler Games" ("catch" in the code) as the player sees it: the arena, what lies and flies around in it, and what the own hands do there. The rules are in match.js. */
 import * as T from '../cubes/three.module.min.js';
-import { TUNE, box as solid, distance } from './loco.js?v=33';
-import { maps, spot, nextMap, ArenaWorld, CENTRE, LAVA } from './maps.js?v=33';
-import { Match, readView, handicap, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=33';
+import { TUNE, box as solid, distance } from './loco.js?v=34';
+import { maps, spot, nextMap, ArenaWorld, CENTRE, LAVA } from './maps.js?v=34';
+import { Match, readView, handicap, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=34';
 import { MENU, INK, ink, merge } from './hats.js?v=6';
 import { LOOKS, box } from './textures.js';
-import { Mode } from './mode.js?v=33';
+import { Mode } from './mode.js?v=34';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), UP = V(0, 1, 0), A = V(), B = V(), M = V(), m4 = new T.Matrix4();
 const clamp = T.MathUtils.clamp, TOLD = ['', 'you are a bigger target', 'the first crate is not for you', 'hard hits make you floppy', 'you cannot steal', 'no mods'];

@@ -2,8 +2,8 @@
    exactly these. All of it is in the shop's own coordinates, but HIGH above everything, so it is in nobody's way. The first bend of the vent is there twice, here and in
    the shop, and somebody crawling through it is moved from one to the other without noticing. */
 import { Vector3, Quaternion } from '../cubes/three.module.min.js';
-import { World } from './loco.js?v=33';
-import { Land, shop, grate, solid, toShop, PLACE, TURN } from './shop.js?v=33';
+import { World } from './loco.js?v=34';
+import { Land, shop, grate, solid, toShop, PLACE, TURN } from './shop.js?v=34';
 
 export const HIGH = 160, VENT = { x: -2.6, half: 0.45, tall: 0.95 };
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, HIGH, 0), ID = new Quaternion();

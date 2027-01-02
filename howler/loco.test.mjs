@@ -2,31 +2,31 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
-import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=33';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=33';
-import { Computer, isColour } from './computer.js?v=33';
-import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=33'; // also cuts the doorway into the cliff
-import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=33';
-import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=33';
-import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=33';
-import { walls, Room, seat, targets } from './armory.js?v=33';
-import { Mode } from './mode.js?v=33';
-import { Parts, Bits, Planks, readPlanks, sayPlanks, readMods, sayMods } from './fx.js?v=33';
-import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=33';
-import { advance, MARKS, PLANKS } from './menu.js?v=33';
+import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=34';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=34';
+import { Computer, isColour } from './computer.js?v=34';
+import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=34'; // also cuts the doorway into the cliff
+import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=34';
+import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=34';
+import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=34';
+import { walls, Room, seat, targets } from './armory.js?v=34';
+import { Mode } from './mode.js?v=34';
+import { Parts, Bits, Planks, readPlanks, sayPlanks, readMods, sayMods } from './fx.js?v=34';
+import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=34';
+import { advance, MARKS, PLANKS } from './menu.js?v=34';
 import { behind } from './mirror.js?v=3';
 import { sentences } from './voice.js?v=2';
 import { tidy } from './ears.js?v=1';
-import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=33';
+import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=34';
 import { Gate, make as newCode, unlock, sign, nonce } from './key.js?v=1';
 import { ADMINS } from './admins.js?v=2';
-import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=33';
-import { Wheel, mix, unmix } from './wheel.js?v=33';
-import { toShop } from './shop.js?v=33';
-import { spot as onPlate, SteamMenu } from './steam.js?v=33';
-import { Throne, BUTTON } from './krillion.js?v=33';
-import { Closet, pickTitle } from './closet.js?v=33';
-import { readBanana, sayBanana } from './banana.js?v=33';
+import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=34';
+import { Wheel, mix, unmix } from './wheel.js?v=34';
+import { toShop } from './shop.js?v=34';
+import { spot as onPlate, SteamMenu } from './steam.js?v=34';
+import { Throne, BUTTON } from './krillion.js?v=34';
+import { Closet, pickTitle } from './closet.js?v=34';
+import { readBanana, sayBanana } from './banana.js?v=34';
 import { HATS, GOODS, MENU, STEAM, BUNDLE, SLOTS, PLUS, SIZES, MODS, price, LINES, Wallet, isEarly, isHat, slapped } from './hats.js?v=6';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
@@ -544,12 +544,15 @@ assert.doesNotMatch(readFileSync(new URL('./index.html', import.meta.url), 'utf8
   w = new Wallet(JSON.stringify({ owned: [STEAM, 'fly'], two: ['fly', 'platforms', 'x'], menu: MENU, on: ['fly', 'platforms'], steam: { slots: [1, 1, 1, 3, 'x', -5, 1e9, null, 1], size: 99, panel: 'red', plus: { fly: 9, platforms: -1, 'long-arms': '1' }, tint: { fly: '#12345g', platforms: '#00ff00' } } })); assert.deepEqual(w.slots, [1, 1, -1, -1, -1, -1, -1, -1]); assert.ok(w.menu === STEAM && w.copies('platforms') === 0 && w.steam.size === SIZES[1] && w.steam.panel === '' && w.steam.tint.fly === '' && w.steam.tint.platforms === '#00ff00'); assert.deepEqual(MODS.map(m => w.steam.plus[m]), [0, PLUS, 0, 0, 0], 'never stronger than half as much again');
   for (const junk of ['{"steam":5}', '{"steam":{"slots":7,"tint":3,"plus":"x"}}', '{"two":5,"menu":"steam-menu"}', '{"steam":[]}']) { w = new Wallet(junk); assert.ok(w.menu === MENU && w.steam.slots.every(s => s === -1) && w.steam.size === 1 && !w.two.size); }
   p = make(); p.many = { 'long-arms': 1 }; p.plus = { 'long-arms': PLUS, fly: PLUS, 'sticky-walls': PLUS, platforms: PLUS }; near(p.armLength, 2.2, 1e-9, 'half as much again'); assert.ok(p.full('sticky-walls') === 7.5 && p.full('fly') === 6 && p.slab(V(0, 1, 0)).last === TUNE.slabLast * 1.5);
-  // what is where on its plate: nothing overlaps, and everything can be reached on both pages
-  const found = [0, 1].map(page => { const all = new Set(); for (let u = -0.3; u < 0.3; u += 0.004) for (let v = -0.32; v < 0.25; v += 0.004) { const o = onPlate(u, v, page); if (o) all.add(['slot', 'shelf', 'pick'].includes(o[0]) ? o.join() : o[0]); } return [...all].sort().join(' '); });
-  assert.equal(found[0], ['gear', ...MODS.map((_, i) => 'shelf,' + i), ...Array.from({ length: SLOTS }, (_, i) => 'slot,' + i)].sort().join(' ')); assert.equal(found[1], ['fade', 'gear', ...['', ...MODS].map((_, i) => 'pick,' + i), 'plain', 'round', 'slide'].sort().join(' ')); assert.ok(B === 4);
+  // what is where on its plate: nothing overlaps, and everything can be reached on both pages and in the settings
+  const found = [[0, 0], [1, 0], [0, 1]].map(([page, leaf]) => { const all = new Set(); for (let u = -0.3; u < 0.3; u += 0.004) for (let v = -0.32; v < 0.25; v += 0.004) { const o = onPlate(u, v, page, leaf); if (o) all.add(['slot', 'shelf', 'pick'].includes(o[0]) ? o.join() : o[0]); } return [...all].sort().join(' '); });
+  for (const leaf of [0, 1]) assert.equal(found[leaf * 2], ['gear', 'turn', ...MODS.map((_, i) => 'shelf,' + i), ...[0, 1, 2, 3].map(i => 'slot,' + (leaf * 4 + i))].sort().join(' ')); assert.equal(found[1], ['fade', 'gear', ...['', ...MODS].map((_, i) => 'pick,' + i), 'plain', 'round', 'slide'].sort().join(' ')); assert.ok(B === 4);
   // hands on it: pressing, moving, swapping, taking out
-  w = new Wallet(JSON.stringify({ owned: [STEAM, ...MODS], two: ['fly'] })); const o = Object.assign(Object.create(SteamMenu.prototype), { wallet: w, p: 1, page: 0, pick: 0, held: null, was: [false, false], on: '', last: null, sound() {}, say() {}, puff() {}, group: { quaternion: p.q, localToWorld: v => v }, flip: i => w.flip(MODS[w.slots[i]]) }), at = (kind, k) => { for (let u = -0.3; u < 0.3; u += 0.004) for (let v = -0.32; v < 0.25; v += 0.004) { const f = onPlate(u, v, o.page); if (f && f[0] === kind && (k === undefined || f[1] === k)) return V(u, v, 0); } }, tap = a => { o.input(a, true, false); o.input(a, true, false); o.input(null, false, false); }, drag = (a, b) => { o.input(a, false, true); o.input(b, false, true); o.input(b, false, false); o.input(null, false, false); };
-  tap(at('shelf', 0)); assert.equal(w.slots[0], 0); tap(at('slot', 0)); assert.ok(w.on.has('long-arms')); tap(at('slot', 0)); assert.ok(!w.on.has('long-arms'), 'one press is one press'); drag(at('shelf', 1), at('slot', 6)); drag(at('shelf', 1), at('slot', 0)); assert.ok(w.slots[6] === 1 && w.slots[0] === 0, 'not on top of another'); drag(at('slot', 6), at('slot', 0)); assert.ok(w.slots[0] === 1 && w.slots[6] === 0, 'they swap'); drag(at('slot', 0), V(0.4, 0.4, 0)); assert.equal(w.slots[0], -1, 'pulled out'); o.input(at('slot', 6), false, true); o.input(null, false, false); assert.equal(w.slots[6], 0, 'lost from sight it stays');
+  w = new Wallet(JSON.stringify({ owned: [STEAM, ...MODS], two: ['fly'] })); const o = Object.assign(Object.create(SteamMenu.prototype), { wallet: w, p: 1, page: 0, leaf: 0, pick: 0, held: null, was: [false, false], on: '', last: null, sound() {}, say() {}, puff() {}, group: { quaternion: p.q, localToWorld: v => v }, flip: i => w.flip(MODS[w.slots[i]]) }), at = (kind, k) => { for (let u = -0.3; u < 0.3; u += 0.004) for (let v = -0.32; v < 0.25; v += 0.004) { const f = onPlate(u, v, o.page, o.leaf); if (f && f[0] === kind && (k === undefined || f[1] === k)) return V(u, v, 0); } }, tap = a => { o.input(a, true, false); o.input(a, true, false); o.input(null, false, false); }, drag = (a, b) => { o.input(a, false, true); o.input(b, false, true); o.input(b, false, false); o.input(null, false, false); };
+  tap(at('shelf', 0)); assert.equal(w.slots[0], 0); tap(at('slot', 0)); assert.ok(w.on.has('long-arms')); tap(at('slot', 0)); assert.ok(!w.on.has('long-arms'), 'one press is one press'); drag(at('shelf', 1), at('slot', 3)); drag(at('shelf', 1), at('slot', 0)); assert.ok(w.slots[3] === 1 && w.slots[0] === 0, 'not on top of another'); drag(at('slot', 3), at('slot', 0)); assert.ok(w.slots[0] === 1 && w.slots[3] === 0, 'they swap'); drag(at('slot', 0), V(0.4, 0.4, 0)); assert.equal(w.slots[0], -1, 'pulled out'); o.input(at('slot', 3), false, true); o.input(null, false, false); assert.equal(w.slots[3], 0, 'lost from sight it stays');
+  // the second page: its own four places, a mod can be carried over, and a full page sends the next one on
+  const next = at('turn'); tap(next); assert.ok(o.leaf === 1 && !at('slot', 0)); tap(at('shelf', 2)); assert.equal(w.slots[4], 2, 'onto the page that is shown'); tap(at('turn')); assert.equal(o.leaf, 0); o.input(at('slot', 3), false, true); o.input(next, false, true); o.input(next, false, true); assert.ok(o.leaf === 1 && w.slots[3] === 0, 'turned once'); o.input(at('slot', 7), false, true); o.input(at('slot', 7), false, false); o.input(null, false, false); assert.ok(w.slots[7] === 0 && w.slots[3] === -1, 'carried over');
+  tap(at('turn')); [1, 1, 3, 4].forEach((m, i) => { w.steam.slots[i] = -1; w.put(m, i); }); w.out(4); tap(at('shelf', 2)); assert.ok(o.leaf === 1 && w.slots[4] === 2, 'the first page was full');
   tap(at('gear')); tap(at('pick', 2)); o.input(V(0.5, 0, 0), true, false); o.input(at('slide'), true, false); assert.equal(w.steam.plus.fly, 0, 'not by sliding in'); o.input(null, false, false); for (let u = -0.05; u < 0.209; u += 0.01) o.input(V(u, -0.142, 0), true, false); o.input(null, false, false); assert.equal(w.steam.plus.fly, PLUS); tap(at('round')); assert.ok(isColour(w.steam.tint.fly) && w.steam.tint.fly); tap(at('plain')); assert.equal(w.steam.tint.fly, ''); }
 // titles: who gets the early one, and which one is shown
 assert.ok(isEarly(null, new Date(2027, 0, 31, 23, 59, 59)) && !isEarly(null, new Date(2027, 1, 1)) && isEarly('yes', new Date(2030, 5, 1)) && !isEarly('true', new Date(2030, 5, 1)), 'the early title');

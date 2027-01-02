@@ -1,7 +1,7 @@
 /* The mod menu's way from a plank strapped to the left forearm to a board in the left hand. Everything is worked out from one number p,
    0 on the arm and 1 open, so closing is opening backwards and turning round halfway just works. shop-look.js makes the planks. */
 import * as T from '../cubes/three.module.min.js';
-import { box } from './loco.js?v=33';
+import { box } from './loco.js?v=34';
 import { MODS } from './hats.js?v=6';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), X = V(1, 0, 0), Z = V(0, 0, 1);

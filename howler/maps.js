@@ -1,6 +1,6 @@
 /* The three places for "Catch the Mods", as plain solid shapes: catch.js draws exactly these. All in metres from CENTRE, the ground is at 0 and the lava far below. */
 import { Vector3, Quaternion } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=33';
+import { World, box } from './loco.js?v=34';
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), UP = V(0, 1, 0), ring = (n, f) => Array.from({ length: n }, (_, i) => f(i, i / n * Math.PI * 2)), T8 = Math.tan(Math.PI / 8);
 export const CENTRE = V(0, 100, 0), LAVA = -8, SPOTS = 16;

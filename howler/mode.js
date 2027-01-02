@@ -1,6 +1,6 @@
 /* What the game modes share: the sign that starts them, and one host that decides while everybody else asks and listens. See catch.js and tag.js. */
 import * as T from '../cubes/three.module.min.js';
-import { TUNE, World, box as solid, distance } from './loco.js?v=33';
+import { TUNE, World, box as solid, distance } from './loco.js?v=34';
 import { INK, ink, merge, slapped, MODS } from './hats.js?v=6';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), M = V(), clock = () => performance.now() / 1000;

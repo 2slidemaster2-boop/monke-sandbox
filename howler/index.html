@@ -59,30 +59,30 @@ a{color:#e8b13f}
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, Flaps, TUNE, distance } from './loco.js?v=33';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=33';
-import { where, secret, buttons, keys as letters, HOLE } from './shop.js?v=33'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=33';
+import { Player, World, Flaps, TUNE, distance } from './loco.js?v=34';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=34';
+import { where, secret, buttons, keys as letters, HOLE } from './shop.js?v=34'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=34';
 import { Wallet, HATS, isEarly, isHat, MENU, STEAM, MODS, slapped, INK, ink, merge } from './hats.js?v=6';
-import { ModMenu, PLANKS } from './menu.js?v=33';
-import { ModLooks, readPlanks, sayPlanks, readMods, sayMods } from './fx.js?v=33';
-import { Computer, isColour } from './computer.js?v=33';
-import { Buddy, readClaim, owner } from './buddy.js?v=33';
+import { ModMenu, PLANKS } from './menu.js?v=34';
+import { ModLooks, readPlanks, sayPlanks, readMods, sayMods } from './fx.js?v=34';
+import { Computer, isColour } from './computer.js?v=34';
+import { Buddy, readClaim, owner } from './buddy.js?v=34';
 import { Howler, openness } from './howler.js?v=18'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { LOOKS, box as block } from './textures.js';
-import { Catch } from './catch.js?v=33';
-import { Tag } from './tag.js?v=33';
+import { Catch } from './catch.js?v=34';
+import { Tag } from './tag.js?v=34';
 import { directRoom } from './room.js?v=2';
-import { Den, inDen, area, shift, HIGH, SWITCHES } from './den.js?v=33';
-import { DenLook } from './den-look.js?v=33';
-import { Jester } from './jester.js?v=33';
-import { GLONG, TALL } from './jester-rules.js?v=33';
+import { Den, inDen, area, shift, HIGH, SWITCHES } from './den.js?v=34';
+import { DenLook } from './den-look.js?v=34';
+import { Jester } from './jester.js?v=34';
+import { GLONG, TALL } from './jester-rules.js?v=34';
 import { HAT, EARLY, FOUND, STREAKER, KRILLION, rainbow } from './jester-look.js?v=2';
-import { Krillion } from './krillion.js?v=33';
-import { Closet, pickTitle, TITLES, TITLE_NAMES } from './closet.js?v=33';
-import { Wheel } from './wheel.js?v=33';
-import { SteamMenu, close } from './steam.js?v=33';
-import { Banana, readBanana, sayBanana } from './banana.js?v=33';
+import { Krillion } from './krillion.js?v=34';
+import { Closet, pickTitle, TITLES, TITLE_NAMES } from './closet.js?v=34';
+import { Wheel } from './wheel.js?v=34';
+import { SteamMenu, close } from './steam.js?v=34';
+import { Banana, readBanana, sayBanana } from './banana.js?v=34';
 import { ADMINS } from './admins.js?v=2';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();

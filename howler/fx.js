@@ -2,7 +2,7 @@
    and every platform in the room. Only looks: nothing here is solid. One draw call for each kind of thing, and none while it is not there. */
 import * as T from '../cubes/three.module.min.js';
 import { INK, ink, merge, PLUS } from './hats.js?v=6';
-import { TUNE } from './loco.js?v=33';
+import { TUNE } from './loco.js?v=34';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), DOWN = V(0, -1, 0), UP = V(0, 1, 0), { clamp } = T.MathUtils;
 const some = (a, b) => a + (b - a) * Math.random(), fling = k => V(some(-k, k), some(-k, k), some(-k, k)), spring = k => k >= 1 ? 1 : 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;

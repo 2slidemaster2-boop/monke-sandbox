@@ -1,6 +1,6 @@
 /* The little room before a round of Infection: every mod hangs on two of its walls, for free, and a big button leads into the forest. */
 import * as T from '../cubes/three.module.min.js';
-import { World, box, distance } from './loco.js?v=33';
+import { World, box, distance } from './loco.js?v=34';
 import { MODS, merge, slapped } from './hats.js?v=6';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), AT = V(0, 100, 0), W = 5, D = 4, H = 3.2, M = V(); // half as wide, half as deep, and how high

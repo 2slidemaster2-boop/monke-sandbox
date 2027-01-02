@@ -2,7 +2,7 @@
    Only looks: how it pulls is Player.pull() in loco.js. One of these for everybody who holds one. */
 import * as T from '../cubes/three.module.min.js';
 import { INK } from './hats.js?v=6';
-import { TUNE } from './loco.js?v=33';
+import { TUNE } from './loco.js?v=34';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), { clamp } = T.MathUtils, RINGS = 15, SIDES = 7, PEEL = 4, LONG = 0.24, FAR = TUNE.banana.far * 1.5 + 1, A = V(), B = V(), C = V(), D = V(), E = V(), R = V(), U = V(), BACK = 0.22; // metres, and how many seconds it takes to snap back
 // what somebody says about theirs: 0 none, 1 in the hand, [x, y, z, stuck] in millimetres where its tip is. Anything can arrive
