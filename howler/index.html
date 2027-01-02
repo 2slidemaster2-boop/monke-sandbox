@@ -59,30 +59,30 @@ a{color:#e8b13f}
 <script src="../cubes/peerjs.min.js"></script>
 <script type="module">
 import * as T from '../cubes/three.module.min.js';
-import { Player, World, Flaps, TUNE, distance } from './loco.js?v=11';
-import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=11';
-import { where, secret, buttons, keys as letters, HOLE } from './shop.js?v=16'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=21';
+import { Player, World, Flaps, TUNE, distance } from './loco.js?v=32';
+import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=32';
+import { where, secret, buttons, keys as letters, HOLE } from './shop.js?v=32'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=32';
 import { Wallet, HATS, isEarly, isHat, MENU, STEAM, MODS, slapped, INK, ink, merge } from './hats.js?v=6';
-import { ModMenu, PLANKS } from './menu.js?v=12';
-import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=5';
-import { Computer, isColour } from './computer.js?v=4';
-import { Buddy, readClaim, owner } from './buddy.js?v=18';
+import { ModMenu, PLANKS } from './menu.js?v=32';
+import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=32';
+import { Computer, isColour } from './computer.js?v=32';
+import { Buddy, readClaim, owner } from './buddy.js?v=32';
 import { Howler, openness } from './howler.js?v=18'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { LOOKS, box as block } from './textures.js';
-import { Catch } from './catch.js?v=6';
-import { Tag } from './tag.js?v=6';
+import { Catch } from './catch.js?v=32';
+import { Tag } from './tag.js?v=32';
 import { directRoom } from './room.js?v=2';
-import { Den, inDen, area, shift, HIGH, SWITCHES } from './den.js?v=2';
-import { DenLook } from './den-look.js?v=2';
-import { Jester } from './jester.js?v=2';
-import { GLONG, TALL } from './jester-rules.js?v=2';
+import { Den, inDen, area, shift, HIGH, SWITCHES } from './den.js?v=32';
+import { DenLook } from './den-look.js?v=32';
+import { Jester } from './jester.js?v=32';
+import { GLONG, TALL } from './jester-rules.js?v=32';
 import { HAT, EARLY, FOUND, STREAKER, KRILLION, rainbow } from './jester-look.js?v=2';
-import { Krillion } from './krillion.js?v=1';
-import { Closet, pickTitle, TITLES, TITLE_NAMES } from './closet.js?v=1';
-import { Wheel } from './wheel.js?v=2';
-import { SteamMenu, close } from './steam.js?v=1';
-import { Banana, readBanana, sayBanana } from './banana.js?v=1';
+import { Krillion } from './krillion.js?v=32';
+import { Closet, pickTitle, TITLES, TITLE_NAMES } from './closet.js?v=32';
+import { Wheel } from './wheel.js?v=32';
+import { SteamMenu, close } from './steam.js?v=32';
+import { Banana, readBanana, sayBanana } from './banana.js?v=32';
 import { ADMINS } from './admins.js?v=2';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -275,10 +275,12 @@ function flat(dt) {
   if (!keys.banana) P.release(); powers([keys.KeyQ, keys.KeyE], () => V(HD.x, HD.y - TUNE.bodyDrop - TUNE.bodyR + TUNE.handR, HD.z)); // hands cannot push off a platform here, so it goes under the feet
   game.grip([playing && !!keys.mouse0, playing && !!keys.mouse1], dt); physics(dt, V(r, (keys.Space ? 1 : 0) - (keys.ShiftLeft ? 1 : 0), -f).applyQuaternion(tilt).applyQuaternion(P.q)); HQ.copy(P.q).multiply(tilt);
 }
-function physics(dt, way) { // way: where a ghost flies
+let gust = 0; function physics(dt, way) { // way: where a ghost flies
   if (tag.frozen) return tag.freeze(dt); if (J.moving) return J.move(dt, playing ? way : V());
   if (game.floating) return game.fly(way.clampLength(0, playing ? 1 : 0), dt); if (game.stun > 0 || game.flop > 0 || J.stun > 0) P.handL.forEach((h, i) => h.copy(P.headL).add(V(i ? 0.15 : -0.15, -0.1, -0.1))); // thrown back: the hands let go
   P.step(dt);
+  if (!P.blown) gust = 0; else if ((gust -= dt) <= 0) { // the wind over the cliffs: a whoosh, and streaks flying past
+    gust = 0.15; thud(0.35, 0.5, 900); hands.forEach(h => buzz(h, 0.3, 60)); for (let i = 0; i < 6; i++) looks.bits.add(V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2.5).add(HD), V(-HD.x, 0, -HD.z).setLength(9), 0.5, 0.02, '#eef3f5', '#9fb0b8', 0); }
 }
 function vr(dt, fr) {
   const ref = ren.xr.getReferenceSpace(), eye = ref && fr.getViewerPose(ref); if (!eye) return;
@@ -333,7 +335,7 @@ function move(dt, fr) {
   if (VR.on) { if (fr) vr(dt, fr); } else flat(dt);
   // off the map or somehow lost: back to the clearing
   const up = P.world === J.den && J.den.hop(HD); if (up) { shift(P, up); P.release(); }
-  if (!game.on && !tag.away && !(where(HD).shop || inDen(HD) || Math.hypot(HD.x, HD.z) < EDGE + 9 && HD.y > (P.world.open(HD) ? PIT.floor : 0) - 1 && HD.y < 80)) P.spawn(SPAWN, P.yaw);
+  if (!game.on && !tag.away && !(where(HD).shop || inDen(HD) || Math.hypot(HD.x, HD.z) < EDGE + 5 && HD.y > (P.world.open(HD) ? PIT.floor : 0) - 1 && HD.y < 80)) P.spawn(SPAWN, P.yaw);
   hands.forEach((h, i) => {
     h.p.copy(P.hands[i]); if (game.flop > 0) h.p.add(game.slack(i, game.flop)); h.q.copy(P.q).multiply(h.rq); h.curl.forEach((c, n) => { h.curl[n] = T.MathUtils.damp(c, h.want[n], 16, dt); });
     if (P.touching[i] && !h.hit && started) { const v = P.avg.length(); thud(Math.min(0.5, 0.08 + v * 0.07)); buzz(h, Math.min(1, 0.2 + v * 0.1), 30); } h.hit = P.touching[i];

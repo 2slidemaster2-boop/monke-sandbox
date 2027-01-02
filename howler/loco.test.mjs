@@ -2,31 +2,31 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
-import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=11';
-import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=11';
-import { Computer, isColour } from './computer.js?v=4';
-import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=16'; // also cuts the doorway into the cliff
-import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=3';
-import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=6';
-import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=6';
-import { walls, Room, seat, targets } from './armory.js?v=2';
-import { Mode } from './mode.js?v=3';
-import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=5';
-import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=18';
-import { advance, MARKS, PLANKS } from './menu.js?v=12';
+import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=32';
+import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=32';
+import { Computer, isColour } from './computer.js?v=32';
+import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=32'; // also cuts the doorway into the cliff
+import { maps, nextMap, ArenaWorld, CENTRE, LAVA, spot } from './maps.js?v=32';
+import { Match, readView, handicap, RULES, BOX, LOOSE_MENU } from './match.js?v=32';
+import { Round, readRound, Runner, TAG, BOT } from './tag.js?v=32';
+import { walls, Room, seat, targets } from './armory.js?v=32';
+import { Mode } from './mode.js?v=32';
+import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=32';
+import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=32';
+import { advance, MARKS, PLANKS } from './menu.js?v=32';
 import { behind } from './mirror.js?v=3';
 import { sentences } from './voice.js?v=2';
 import { tidy } from './ears.js?v=1';
-import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=2';
+import { Den, inDen, inWorld, HIGH, shift, area } from './den.js?v=32';
 import { Gate, make as newCode, unlock, sign, nonce } from './key.js?v=1';
 import { ADMINS } from './admins.js?v=2';
-import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=2';
-import { Wheel, mix, unmix } from './wheel.js?v=2';
-import { toShop } from './shop.js?v=16';
-import { spot as onPlate, SteamMenu } from './steam.js?v=1';
-import { Throne, BUTTON } from './krillion.js?v=1';
-import { Closet, pickTitle } from './closet.js?v=1';
-import { readBanana, sayBanana } from './banana.js?v=1';
+import { readState, readEvent, counts as reaches_, knock, tall, free, Drive, painting, otherSide, HAMMA, CARR, BOO, TALL } from './jester-rules.js?v=32';
+import { Wheel, mix, unmix } from './wheel.js?v=32';
+import { toShop } from './shop.js?v=32';
+import { spot as onPlate, SteamMenu } from './steam.js?v=32';
+import { Throne, BUTTON } from './krillion.js?v=32';
+import { Closet, pickTitle } from './closet.js?v=32';
+import { readBanana, sayBanana } from './banana.js?v=32';
 import { HATS, GOODS, MENU, STEAM, BUNDLE, SLOTS, PLUS, SIZES, MODS, price, LINES, Wallet, isEarly, isHat, slapped } from './hats.js?v=6';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
 let seed = 5; const rnd = (a, b) => a + (b - a) * ((seed = seed * 16807 % 2147483647) / 2147483647), dir = () => V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
@@ -329,9 +329,9 @@ for (let i = 0; i < 200; i++) {
   const eye = V(rnd(-3, 3), rnd(-1, 1), rnd(0.1, 9)), thing = V(rnd(-3, 3), rnd(-1, 1), rnd(0.1, 9)), cam = new Camera(), W = 4.9, H = 1.9; behind(cam, eye, W, H); cam.updateMatrixWorld();
   const spot = eye.clone().lerp(V(thing.x, thing.y, -thing.z), eye.z / (eye.z + thing.z)), seen = thing.clone().project(cam); near(-seen.x * W / 2, spot.x, 1e-6, 'mirrored'); near(seen.y * H / 2, spot.y, 1e-6, 'mirrored'); assert.ok(Math.abs(seen.z) < 1);
 }
-// the cliffs: closed all round at every height, by looking at every spot a head can get to in flat slices
-const cliffs = world.all.filter(s => ['cliff', 'sky'].includes(s.look)), up = s => Math.asin(V(0, 1, 0).applyQuaternion(s.q).dot(V(s.p.x, 0, s.p.z).normalize())) * 180 / Math.PI, band = f => cliffs.filter(s => s.look === 'cliff' && f(s)); assert.equal(band(s => !s.tint && up(s) > 7.5 && up(s) < 8.5).length, 32); assert.equal(band(s => s.sag && Math.abs(up(s)) < 0.01).length, 32); assert.equal(band(s => s.slick && up(s) < -14 && up(s) > -16).length, 32, 'three bands each');
-for (let y = 0.3; y < 38; y += y < 6 ? 0.5 : 1.5) {
+// the cliffs: closed all round up to where the wind begins, by looking at every spot a head can get to in flat slices
+const cliffs = world.all.filter(s => s.look === 'cliff'), up = s => Math.asin(V(0, 1, 0).applyQuaternion(s.q).dot(V(s.p.x, 0, s.p.z).normalize())) * 180 / Math.PI, band = f => cliffs.filter(f); assert.equal(band(s => !s.tint && up(s) > 7.5 && up(s) < 8.5).length, 32); assert.equal(band(s => s.sag && Math.abs(up(s)) < 0.01).length, 32); assert.equal(band(s => s.slick && up(s) < -14 && up(s) > -16).length, 32, 'three bands each');
+for (let y = 0.3; y < 13.5; y += y < 6 ? 0.5 : 1.5) {
   const around = cliffs.filter(s => Math.abs(s.p.y - y) < s.reach), N = 2900, seen = new Set(), todo = [0]; // a tenth of a metre each way
   while (todo.length) {
     const key = todo.pop(); if (seen.has(key)) continue; const a = (key % N) / N * Math.PI * 2, j = Math.floor(key / N), r = 42 + j * 0.1, at = V(Math.sin(a) * r, y, Math.cos(a) * r);
@@ -350,6 +350,15 @@ for (let k = 0; k < 96; k++) {
   }); world.extra = [];
 }
 console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${out} ${over}`);
+// the wind alone, without any hands: whoever is thrown over the top, stands on it, drops behind it or gets far too high is back on the map soon, and nobody else feels it
+for (let k = 0; k < 180; k++) for (const [r, y, fast] of [[41.5, 16, 13], [45, 17, 0], [45, 9, 0], [46.5, 11, 0]]) {
+  const a = k / 180 * Math.PI * 2, u = V(Math.sin(a), 0, Math.cos(a)), from = u.clone().multiplyScalar(r).setY(y); if (where(from).shop || world.all.some(s => distance(s, from, n) < 0.2)) continue;
+  p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(from, 0); p.vel.copy(u).multiplyScalar(fast); let blown = false, far = 0; run(p, 72 * 6, () => { blown ||= p.blown; far = Math.max(far, Math.hypot(p.head.x, p.head.z)); });
+  assert.ok(blown && far < 49 && /* index.html respawns from there on */ Math.hypot(p.head.x, p.head.z) < 43.5 && !p.blown, `the wind lost somebody: ${[k, r, y, blown, far, p.head.toArray()]}`);
+}
+p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(V(0, 75, 0)); p.vel.y = 20; let highest = 0; run(p, 72 * 3, () => { highest = Math.max(highest, p.head.y); }); assert.ok(highest < 80 && p.head.y < 70, 'blown down again ' + highest);
+for (const at of [SPAWN, V(0, 20, 0), V(30, 14, 0), inWorld(6.5, 1, 3), inWorld(-8, 1, -3), inWorld(1, HIGH + 1, 11), inWorld(-25, HIGH + 2, 10)]) assert.ok(!world.blow(at, V(), dt), 'no wind at ' + at.toArray()); for (let k = 0; k < 360; k++) for (const y of [1, 6, 12]) { const at = V(Math.sin(k) * 42.6, y, Math.cos(k) * 42.6); world.focus(at); assert.ok(!world.blow(at, V(), dt), 'no wind in front of the cliffs'); } assert.ok(!new ArenaWorld(0).blow(V(60, 90, 0), V(), dt), 'nor in the arenas');
+p = new Player(world); p.spawn(V(0, 16, 44)); p.step(dt); assert.ok(p.blown && !p.slab(p.head) && p.fuel.platforms === TUNE.fuel.platforms, 'no platforms in the wind');
 // pieces of a mod fly in, stay, burn and are gone again, whenever they are switched
 { const sc = new Scene(), bits = new Bits(sc), geo = new BoxGeometry(), home = (i, o) => o.p.set(i, 5, 0), from = (i, a, q) => { a.set(i, 5, 9); q.identity(); }; let landed = 0; const o = new Parts(sc, geo, 3, bits, () => landed++), go = secs => { for (let t = 0; t < secs; t += dt) { o.update(dt, home, from); bits.update(dt); } };
   go(0.1); assert.ok(!o.mesh.visible && !o.on); o.come(0.5, i => i * 0.1); go(0.3); assert.ok(o.mesh.visible && !o.on && !landed); go(0.6); assert.ok(o.on && landed === 3); near(o.list[2].p.distanceTo(V(2, 5, 0)), 0, 1e-9, 'in place'); o.burn(0.3); go(0.2); assert.ok(o.on); go(0.2); assert.ok(!o.on && o.list[0].black); go(1); assert.ok(!o.mesh.visible); go(1); assert.ok(!bits.mesh.visible, 'nothing left to draw');

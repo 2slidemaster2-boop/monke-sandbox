@@ -118,6 +118,7 @@ export class World {
   constructor(shapes, pit = null) { this.shapes = shapes; this.near = shapes; this.pit = pit; this.extra = []; } // extra: platforms, solid wherever you are
   open(p) { const w = this.pit; return !!w && Math.hypot(p.x - w.x, p.z - w.z) < w.r; }
   depth(p) { return this.open(p) ? Math.max(0, this.pit.level - p.y) : 0; }
+  blow() { return false; } // wind that changes the speed of somebody in it, see shop.js
   // one pass per frame, so the many casts only look at what is within reach
   focus(p, r = 6) { this.near = this.shapes.filter(s => (p.y > -1 || !s.above) && s.p.distanceToSquared(p) < (s.reach + r) ** 2).concat(this.extra); }
   // Unity's Physics.SphereCast (r = 0 is Physics.Raycast). Returns { distance, point, normal } or null.
@@ -160,7 +161,7 @@ export class Player {
     this.sticky = false; this.slabs = []; // the platforms that have not fallen yet
     this.stride = [0, 1].map(() => ({ arm: V(), t: 0, free: true })); this.pace = 0; this.near = 0; // pushes along walls: each hand's own, seconds until the next one counts, and how long sticky hands still count as running
     this.plus = {}; this.rope = null; /* how much stronger a mod was made, 0 to 0.5. And where the banana goes: see shoot() */ this.many = {}; this.grab = [false, false]; this.ledge = [null, null]; // how many of each mod, which hands are closed to hold an edge, and what they hold: { s, p }
-    this.fuel = { ...TUNE.fuel }; this.floor = false; // what is left for the mods, and whether the body is on something other than its own platforms
+    this.fuel = { ...TUNE.fuel }; this.floor = false; this.blown = false; // what is left for the mods, whether the body is on something other than its own platforms, and whether it is in the wind
     this.past = Array.from({ length: TUNE.history }, () => V()); this.at = 0; this.avg = V(); this.lastPos = V();
   }
   toWorld(l, out = V()) { return out.copy(l).applyQuaternion(this.q).add(this.pos); }
@@ -197,7 +198,7 @@ export class Player {
 
   // a new platform under this point, if there is one left. It is soft at first: the body ignores it until it is clear of it, so it can never shove or trap anybody
   slab(at) {
-    const W = this.world, [x, y, z] = TUNE.slab; if (!(this.fuel.platforms > 0)) return null; this.fuel.platforms--;
+    const W = this.world, [x, y, z] = TUNE.slab; if (this.blown || !(this.fuel.platforms > 0)) return null; this.fuel.platforms--;
     const s = Object.assign(box(V(at.x, at.y - TUNE.handR - 0.005 - y, at.z), V(x, y, z), this.q.clone()), { soft: true, age: 0, last: TUNE.slabLast * this.more('platforms') }); W.extra.push(s); this.slabs.push(s);
     if (this.slabs.length > TUNE.slabMost) { const old = this.slabs.shift(); W.extra = W.extra.filter(o => o !== old); }
     return s;
@@ -214,7 +215,7 @@ export class Player {
   }
 
   step(dt) {
-    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); this.cling(); this.stretch(dt); this.pull(dt); this.body(() => this.physics(dt)); this.update(dt); this.run(dt); this.burn(dt);
+    this.rot(dt); this.world.focus(this.toWorld(this.headL, this.head)); this.harden(); this.cling(); this.stretch(dt); this.pull(dt); this.blown = this.world.blow(this.head, this.vel, dt); this.body(() => this.physics(dt)); this.update(dt); this.run(dt); this.burn(dt);
     if (!this.winged || this.grounded || this.touching.some(t => t)) this.soar = false;
   }
   // one flap of the wings, from 0 weak to 1 strong, and the way it pushes sideways. False when there is no board left to flap

@@ -1,6 +1,6 @@
 /* The title only one player of the room has at a time, and the button for it. The host of the room keeps whose it is, everybody else asks him, like in a game mode. */
 import * as T from '../cubes/three.module.min.js';
-import { toShop } from './shop.js?v=16';
+import { toShop } from './shop.js?v=32';
 
 export const BUTTON = new T.Vector3(-16.2, 0.76, 2.7); // on its post in shop.js
 export class Throne { // whose it is. id: always from the connection, never from what somebody says

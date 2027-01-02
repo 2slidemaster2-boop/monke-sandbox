@@ -1,6 +1,6 @@
 /* The settings board in the shop: a colour wheel to put a hand on. Round it goes the colour, towards the middle it gets paler, and the strip next to it makes it darker. */
 import * as T from '../cubes/three.module.min.js';
-import { toShop } from './shop.js?v=16';
+import { toShop } from './shop.js?v=32';
 
 const AT = { x: -3.35, y: 1.03, z: 1.225 }, W = 2.5, H = 1.4, WHEEL = { u: -0.5, v: -0.05, r: 0.52 }, STRIP = { u: 0.37, v: -0.05, w: 0.13, h: 0.5 }, OWN = { u: 0.9, v: -0.05, w: 0.24, h: 0.24 }, DARK = 0.15, TAN = '#b48f58'; // the board looks along +x: u goes right and v up from its middle, w and h are half sizes
 export const mix = (h, s, v) => '#' + [5, 3, 1].map(n => { const k = (n + h * 6) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, '0'); }).join('');

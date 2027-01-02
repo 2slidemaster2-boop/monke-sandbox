@@ -1,8 +1,8 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
 import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
-import { World, box } from './loco.js?v=11';
-import { shapes, bands } from './forest.js?v=11';
+import { World, box } from './loco.js?v=32';
+import { shapes, bands, EDGE, RED } from './forest.js?v=32';
 import design from './shop-design.js?v=2';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
@@ -89,5 +89,12 @@ export function where(p) {
 }
 export class Land extends World {
   constructor(pit) { super(shapes, pit); this.all = [...shapes, ...shop]; }
+  // The wind over the cliffs, and very high up: it turns the speed v of somebody at p back towards the map. Behind the cliffs it lifts them over first. True if it blows
+  blow(p, v, dt) {
+    const r = Math.hypot(p.x, p.z), deep = r - EDGE + 2, high = p.y > 55; if (p.y > 80 /* what is up there is indoors */ || !(high || deep > 0) || where(p).shop) return false;
+    const hit = deep > 0 && this.cast(p, 0, V(-p.x, 0, -p.z), 5), wall = !!hit && hit.shape.look === 'cliff'; if (!high && !wall && p.y < RED + 1.5) return false;
+    if (wall) v.y = Math.max(v.y, 5); else if (deep > 0) { const add = Math.max(0, Math.min((30 + 40 * deep) * dt, 7 + (v.x * p.x + v.z * p.z) / r)) / r; v.x -= p.x * add; v.z -= p.z * add; }
+    if (high) v.y -= Math.max(0, Math.min(30 * dt, v.y + 6)); return true;
+  }
   focus(p, r) { this.shapes = where(p).shop ? shop : this.all; super.focus(p, r); }
 }
