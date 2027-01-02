@@ -19,10 +19,11 @@ const along = V(), out = V(), side = V(), grip = V(), q = Q(), spin = Q(), m = n
 export class ModMenu {
   constructor(model, clack) { Object.assign(this, model, { clack, p: 0, open: false }); } // model: see shop-look.js. hinges: one between every two planks, from the top
   // the places for mods, as things to touch: only when the menu is open
-  slots() { return this.p < 1 || !this.board.visible ? [] : this.places.map((_, i) => { const d = this.designs[i + 1]; d.updateWorldMatrix(true, false); return box(d.getWorldPosition(V()), V(0.22, 0.04, 0.02).multiply(d.getWorldScale(V())), d.getWorldQuaternion(Q())); }); }
+  slots() { return this.p < 1 || !this.board.visible ? [] : this.designs.slice(1).map(d => { d.updateWorldMatrix(true, false); return box(d.getWorldPosition(V()), V(0.22, 0.04, 0.02).multiply(d.getWorldScale(V())), d.getWorldQuaternion(Q())); }); }
   update(dt, owned, elbow, wrist, hand, mods, long, fuel) { // fuel: how much is left of each mod that has any, see gauges in shop-look.js
-    // mods: for each place, 0 there is none, 1 off, 2 on. long: with long arms the hands are further away, so it gets as much bigger and looks the same
-    mods.forEach((m, i) => { this.designs[i + 1].geometry = m ? this.places[i][m - 1] : this.empty; const g = this.gauges[i]; if (g) { g.visible = m === 2; g.geometry.setDrawRange(0, Math.ceil(fuel[MODS[i]] * 10 - 1e-6) * 6); } });
+    // mods: for each place [which of MODS, state], state 0 there is none, 1 off, 2 on. long: with long arms the hands are further away, so it gets as much bigger and looks the same
+    this.designs.forEach((d, i) => { if (i) { const [m, state] = mods[i - 1] || [0, 0]; d.geometry = state ? this.places[m][state - 1] : this.empty; } });
+    this.gauges.forEach((g, m) => { if (!g) return; const i = mods.findIndex(o => o[0] === m && o[1] === 2); g.visible = i >= 0; if (i < 0) return; if (g.parent !== this.designs[i + 1]) this.designs[i + 1].add(g); g.geometry.setDrawRange(0, Math.ceil(fuel[MODS[m]] * 10 - 1e-6) * 6); });
     const { board, straps } = this; board.visible = straps.visible = owned; if (!owned) return;
     const [p, met] = advance(this.p, this.open, dt), slide = smooth(part(p, 0, HELD)), grow = spring(part(p, HELD, FULL - HELD)); this.p = p; met.forEach(i => this.clack(i));
     // on the arm, near the wrist, on the side the player sees

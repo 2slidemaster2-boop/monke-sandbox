@@ -6,11 +6,12 @@ import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=9';
 import { Computer, isColour } from './computer.js?v=1';
 import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=13'; // also cuts the doorway into the cliff
+import { Match, ArenaWorld, readView, RULES, CENTRE, LAVA, LOOSE_MENU, spot } from './match.js?v=1';
 import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=3';
-import { parse, Orders, Line } from './buddy.js?v=14';
-import { advance, MARKS, PLANKS } from './menu.js?v=9';
+import { parse, Orders, Line, readClaim, owner, secret } from './buddy.js?v=15';
+import { advance, MARKS, PLANKS } from './menu.js?v=10';
 import { behind } from './mirror.js?v=3';
-import { sentences } from './voice.js?v=1';
+import { sentences } from './voice.js?v=2';
 import { tidy } from './ears.js?v=1';
 import { HATS, GOODS, MENU, MODS, price, LINES, Wallet, isHat, slapped } from './hats.js?v=5';
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), dt = 1 / 72, n = V();
@@ -346,6 +347,32 @@ console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${ou
   const all = new Planks(sc, geo, new MeshBasicMaterial(), geo.clone().setAttribute('color', geo.attributes.position), () => {}), friend = { at: { hands: [{ p: V() }, { p: V(3, 4, 5) }] } }, tick = secs => { for (let t = 0; t < secs; t += dt) all.update(dt); };
   all.hear(friend, [back]); all.hear(friend, [back]); assert.equal(all.list.length, 1); tick(1); assert.ok(all.wood.count === 1 && !all.list[0].gone); all.hear(friend, []); tick(0.1); assert.ok(all.list[0].gone); tick(1.1); assert.ok(!all.list.length && !all.wood.visible); all.hear(friend, [{ ...back, n: 8 }]); tick(3.6); assert.ok(all.list[0].gone, 'falls by itself if they never say so');
   for (let n = 0; n < 500; n++) all.hear(friend, [{ ...back, n: 100 + n }]); assert.ok(all.list.length <= 8, 'a few at a time ' + all.list.length); }
+// Catch the Mods: the rules, as the host keeps them
+{ const body = (x = 0, y = 0.5, z = 9) => { const head = V(x, y, z).add(CENTRE); return { head, hands: [V(-0.2, -0.1, 0).add(head), V(0.2, -0.1, 0).add(head)] }; }, ids = k => Array.from({ length: k }, (_, i) => 'player' + i);
+  const start = (k, rnd = () => 0.5) => { const m = new Match(ids(k), 1, rnd), b = new Map(ids(k).map((id, i) => { const s = spot(m.players.get(id).spot).p.sub(CENTRE); return [id, body(s.x, 0.5, s.z)]; })); return { m, b, go(secs) { for (let t = 0; t < secs; t += 0.05) { for (const p of m.players.values()) p.heard = m.clock; m.tick(0.05, b); } } }; }, hold = (b, id, h, p) => b.get(id).hands[h].copy(p);
+  for (const k of [1, 2, 5, 9, 16]) { const g = start(k); assert.equal([...g.m.items.values()].filter(o => o.kind === LOOSE_MENU).length, k); g.go(3); assert.ok(g.m.phase === 'count' && !g.m.act('player0', { e: 'grab', i: 1, h: 0 }, g.b)); g.go(4); assert.ok(g.m.phase === 'go' && g.m.items.size === k && [...g.m.items.values()].every(o => o.still), 'menus lie still ' + k); assert.equal(new Set([...g.m.players.values()].map(p => p.spot)).size, k); assert.ok(readView(JSON.parse(JSON.stringify(g.m.view())))); }
+  const { m, b, go } = start(3); go(6.5); const act = (id, e) => m.act(id, e, b), [one, two, three] = ids(3), at = i => m.items.get(i).p;
+  assert.ok(!act(one, { e: 'grab', i: 1, h: 0 }), 'too far'); hold(b, one, 0, at(1)); assert.ok(act(one, { e: 'grab', i: 1, h: 0 })); assert.ok(!act(one, { e: 'grab', i: 2, h: 0 }), 'one thing for each hand');
+  b.set(two, body(...b.get(one).hands[0].clone().sub(CENTRE).toArray())); assert.ok(!act(two, { e: 'grab', i: 1, h: 0 }), 'not at once'); go(0.6); assert.ok(act(two, { e: 'grab', i: 1, h: 0 }), 'snatched'); assert.ok(!act(one, { e: 'claim', i: 1 })); assert.ok(act(two, { e: 'claim', i: 1 })); assert.ok(m.players.get(two).menu && !m.items.has(1), 'safe on the arm');
+  go(0.1); hold(b, one, 0, at(2)); assert.ok(act(one, { e: 'grab', i: 2, h: 0 })); b.set(one, body(13, 0.5, 0)); go(0.1); assert.ok(act(one, { e: 'drop', i: 2, v: [1e9, 0, 0] })); near(m.items.get(2).v.length(), RULES.throwing, 1e-6, 'throws are capped'); go(4); assert.ok(!m.items.has(2), 'gone in the lava');
+  // crates: on the floor first, three hits, and a bar goes into any empty place, once
+  m.crates.clear(); m.crates.set(90, { x: 9, z: 0, born: m.clock, left: 3 }); b.set(two, body(9, 0.6, 0.5)); assert.ok(!act(two, { e: 'hit', i: 90, h: 0 }), 'still up there'); go(10); m.rnd = () => 0.3; for (let i = 0; i < 3; i++) { assert.ok(act(two, { e: 'hit', i: 90, h: 0 }), 'hit ' + i); assert.ok(!act(two, { e: 'hit', i: 90, h: 0 }), 'not twice at once'); go(0.3); } assert.ok(!m.crates.has(90));
+  const [bar, { kind }] = [...m.items].pop(); assert.ok(kind >= 0); go(1); hold(b, two, 1, at(bar)); assert.ok(act(two, { e: 'grab', i: bar, h: 1 })); assert.ok(!act(two, { e: 'slot', i: bar, s: 9 }) && !act(two, { e: 'slot', i: bar, s: 'length' }) && act(two, { e: 'slot', i: bar, s: 4 })); assert.deepEqual(m.players.get(two).slots, [-1, -1, -1, -1, kind]);
+  const more = m.item(kind, b.get(two).hands[1]); assert.ok(act(two, { e: 'grab', i: more, h: 1 }) && !act(two, { e: 'slot', i: more, s: 0 }), 'each mod once'); act(two, { e: 'drop', i: more, v: null }); m.rnd = () => 0.01; m.crates.set(91, { x: 9, z: 0, born: -99, left: 1 }); go(0.3); assert.ok(act(two, { e: 'hit', i: 91, h: 0 })); assert.equal([...m.items.values()].pop().kind, LOOSE_MENU, 'a new menu'); m.rnd = () => 0.5;
+  // punches: each one taken makes the next 1.1 times harder
+  b.set(one, body(9, 0.5, 1)); const q = m.players.get(one), flat = () => Math.hypot(q.knock.x, q.knock.z); let last = 0; for (let i = 0; i < 20; i++) { assert.ok(act(two, { e: 'punch', to: one, h: 0 })); assert.ok(!act(two, { e: 'punch', to: one, h: 0 }), 'not twice at once'); if (i) near(flat(), Math.min(RULES.most, last * 1.1), 1e-6, 'harder'); last = flat(); go(0.4); } assert.ok(last === RULES.most && q.knock.z > 0 && m.players.get(two).hits === 0); assert.ok(!act(two, { e: 'punch', to: two, h: 0 }) && !act(two, { e: 'punch', to: three, h: 0 }) && !act(two, { e: 'punch', to: '__proto__', h: 0 }));
+  // junk
+  for (const e of [null, 5, 'grab', [], {}, { e: 'grab' }, { e: 'grab', i: '1' }, { e: 'grab', i: NaN }, { e: 'claim', i: 1e99 }, { e: 'hit' }, { e: 'punch' }, { e: 'constructor' }]) assert.ok(!act(two, e)); assert.ok(!act('nobody', { e: 'punch', to: one, h: 0 })); const v = JSON.stringify(m.view()); assert.ok(v.length < 4000);
+  for (const bad of [null, 5, [], {}, ...[['ph', 'x'], ['t', null], ['w', '<b>'], ['pl', [[1]]], ['pl', {}], ['it', [[1, 9, 0, 0, 0, '', 0]]], ['it', Array(65).fill([1, 0, 0, 0, 0, '', 0])], ['cr', [[1, 1e9, 0, 0, 1]]], ['cr', Array(99).fill([1, 0, 0, 0, 1])]].map(([k, x]) => ({ ...JSON.parse(v), [k]: x }))]) assert.equal(readView(bad), null, JSON.stringify(bad)?.slice(0, 80));
+  // late ones watch, the lava ends it, what they held falls, the last one wins
+  b.set('later', body()); const fresh = m.item(0, b.get(two).hands[0]); go(0.1); assert.ok(!m.players.get('later').alive && !act('later', { e: 'punch', to: one, h: 0 })); b.delete(three); go(0.1); assert.ok(!m.players.has(three) && m.phase === 'go'); hold(b, one, 0, at(fresh)); assert.ok(act(one, { e: 'grab', i: fresh, h: 0 }));
+  b.set(one, body(15, LAVA, 0)); go(0.1); assert.ok(!m.players.get(one).alive && m.items.get(fresh)?.by !== one && m.phase === 'end' && m.winner === two && !act(one, { e: 'grab', i: fresh, h: 0 })); go(7.5); assert.ok(m.over);
+  let seed = 0; const solo = start(1, () => Math.abs(Math.sin(++seed * 77))); solo.go(60); assert.equal(solo.m.phase, 'go'); assert.ok(solo.m.crates.size > 2 && solo.m.crates.size <= RULES.crates); solo.b.set('player0', body(15, LAVA, 0)); solo.go(0.1); assert.ok(solo.m.phase === 'end' && !solo.m.winner); const silent = start(2); for (let t = 0; t < 15; t += 0.05) { silent.m.players.get('player0').heard = silent.m.clock; silent.m.tick(0.05, silent.b); } assert.equal(silent.m.winner, 'player0');
+  // and the arena: you can stand at every start, get in past the walls and up the pyramid, and fall off
+  const aw = new ArenaWorld(); for (let i = 0; i < 16; i++) { const s = spot(i), r = new Player(aw); r.headL.set(0, 1, 0); rest(r); r.spawn(s.p, s.yaw); run(r, 200); assert.ok(r.grounded && Math.abs(r.head.y - CENTRE.y - 0.74) < 0.06, 'start ' + i + ' ' + r.head.y); } { const r = new Player(aw); r.headL.set(0, 1, 0); rest(r); r.spawn(V(15, 1, 0).add(CENTRE), 0); run(r, 200); assert.ok(r.head.y < CENTRE.y + LAVA); } }
+// one buddy for a whole room: junk from others is nothing, the longest one stays for everybody, and the code never goes out
+{ const a = Array(28).fill(0), ok = { s: 5, a, n: 1, t: 'hi' }; assert.deepEqual(readClaim(ok), ok); for (const bad of [null, 5, [], {}, { ...ok, s: -1 }, { ...ok, s: 'x' }, { ...ok, a: [1] }, { ...ok, n: 1.5 }, { ...ok, t: 5 }]) assert.equal(readClaim(bad), null); assert.equal(readClaim({ ...ok, t: 'x\n'.repeat(5000) }).t.length, 220);
+  const list = [['b', { s: 5 }], ['a', { s: 5 }], ['c', { s: 9 }]]; assert.equal(owner(list)[0], 'a'); assert.equal(owner(list.reverse())[0], 'a'); assert.equal(owner([]), undefined); for (const s of ['it is AB2C3D!', 'a, b, 2, c, 3, d', 'A B-2.C 3 D']) assert.ok(!/b\W*2/i.test(secret(s, 'AB2C3D')), s); assert.equal(secret('hello', 'AB2C3D'), 'hello'); }
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
 for (let round = 0; round < 42; round++) {

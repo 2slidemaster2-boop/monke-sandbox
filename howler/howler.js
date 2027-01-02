@@ -262,6 +262,7 @@ export function dyes(look, from, dye, mean, only = 'true') {
       if (${only}) { float k = dot(diffuseColor.rgb, ${grey}) / dot(mean, ${grey}); diffuseColor.rgb = dye * k + max(k - 1.0, 0.0) * 0.06; }`); };
   look.customProgramCacheKey = () => 'dyed ' + only; return look; // or fur and blocks would share one shader
 }
+const MIST = new THREE.MeshLambertMaterial({ color: '#cfeaff', emissive: '#4a6a80', transparent: true, opacity: 0.32, flatShading: true, fog: false });
 const TAN = '#b48f58', MEAN = { value: new THREE.Color(TAN) }; // m.fur
 
 // the bare head as plain triangles, for the shop's stands: in the head's own space, like the hats
@@ -298,13 +299,14 @@ export class Howler {
   }
   wear(i) { // a place in HATS, or -1
     if (i === this.worn) return; this.worn = i; if (this.hat) this.hat.removeFromParent();
-    this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, INK) : null; if (this.hat) this.b[at.head].add(this.hat);
+    this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, this.spirit ? MIST : INK) : null; if (this.hat) this.b[at.head].add(this.hat);
   }
   get handColour() { return this.colour || TAN; }
   tint(colour) { // the fur in another colour, or '' for its own. The sixth tile, bare skin, stays as it is
-    if (colour === this.colour) return; this.colour = colour; if (!colour) { this.skin.material = fur; return; }
-    this.dye ??= { value: new THREE.Color() }; this.dye.value.set(colour); this.skin.material = this.own ??= dyes(fur.clone(), fur, this.dye, MEAN, 'vTile < 4.5');
+    if (colour === this.colour) return; this.colour = colour; if (colour) { this.dye ??= { value: new THREE.Color() }; this.dye.value.set(colour); this.own ??= dyes(fur.clone(), fur, this.dye, MEAN, 'vTile < 4.5'); } this.paint();
   }
+  ghost(on) { if (on !== !!this.spirit) { this.spirit = on; this.paint(); } } // see-through, for who is out of the game
+  paint() { const s = !!this.spirit, f = this.face.material; this.skin.material = s ? MIST : this.colour ? this.own : fur; f.transparent = s; f.opacity = s ? 0.4 : 1; f.alphaTest = s ? 0.2 : 0.5; f.needsUpdate = true; if (this.hat) this.hat.material = s ? MIST : INK; }
   gloved(on) { this.skin.geometry = on ? bare : geo; }
   glove(material) { const o = new THREE.SkinnedMesh(glove, material); o.frustumCulled = false; this.g.add(o); o.bind(this.skin.skeleton, new THREE.Matrix4()); return o; }
   limb(i) { return [at.arms[i].upper, at.arms[i].fore].map(n => this.b[n]); }

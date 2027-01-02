@@ -38,6 +38,9 @@ export class Voice {
   }
   get busy() { return (this.waiting || this.left > 0 || !!this.ctx && this.at > this.ctx.currentTime) && performance.now() - this.started < 45000; }
   get loading() { return this.piper === 'loading' && this.part < 1 ? Math.round(this.part * 100) : -1; }
+  visiting(yes) { // the buddy of somebody else does not make anybody download the big voice, but uses it if it is there already
+    this.light = yes; if (yes && window.caches) caches.open('howler-voice').then(b => b.match(PIPER)).then(r => { this.kept = !!r; }, () => {});
+  }
   loud() { if (!this.an || !this.playing.length) return 0; this.an.getFloatTimeDomainData(this.buf); return Math.sqrt(this.buf.reduce((sum, v) => sum + v * v, 0) / this.buf.length); }
   hush() {
     this.id++; this.waiting = false; this.left = this.at = 0; for (const s of this.playing) s.stop(); this.playing = [];
@@ -52,7 +55,7 @@ export class Voice {
     speechSynthesis.speak(u);
   }
   speak(text) {
-    this.text = text; if (!this.piper) { this.piper = 'loading'; this.mind = work(PIPER_WORK, d => this.neural(d)); }
+    this.text = text; if (!this.piper && this.light && !this.kept) return this.robot(); if (!this.piper) { this.piper = 'loading'; this.mind = work(PIPER_WORK, d => this.neural(d)); }
     if (this.piper !== 'ready') return this.robot(); const all = sentences(text); this.left = all.length; for (const s of all) this.mind.postMessage({ id: this.id, text: s }); // the first sentence is heard while the next ones are made
   }
   robot() {
