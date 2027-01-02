@@ -98,7 +98,7 @@ export class ModLooks {
     this.sticks = new Parts(scene, STICK, 4, this.bits, i => { if (i === 3) { thud(0.8, 0.15, 350); both(0.8, 70); } });
     this.laths = new Parts(scene, LATH, 12, this.bits); this.nails = new Parts(scene, NAIL, 12, this.bits, i => { thud(0.22, 0.05, 1800); buzz(hands[i / 6 | 0], 0.35, 15); });
     // slime: a shiny skin over the hands, and drops that hang, fall and stay on walls
-    this.soft = { value: 0 }; this.clock = { value: 0 }; const slime = new T.MeshPhongMaterial({ color: me.handColour, specular: '#ffffff', shininess: 45 });
+    this.soft = { value: 0 }; this.clock = { value: 0 }; const slime = this.goo = new T.MeshPhongMaterial({ color: me.handColour, specular: '#ffffff', shininess: 45 });
     slime.onBeforeCompile = s => { s.uniforms.soft = this.soft; s.uniforms.clock = this.clock; s.vertexShader = 'uniform float soft, clock;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += objectNormal * (mix(-0.008, 0.008, soft) + 0.005 * soft * sin(position.y * 70.0 + position.x * 90.0 + clock * 4.0));'); };
     this.skin = me.glove(slime); this.skin.visible = false; const drop = new T.SphereGeometry(1, 8, 6), p = drop.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0) p.setXYZ(i, p.getX(i) * (1 - y * 0.6), y * 2.2, p.getZ(i) * (1 - y * 0.6)); } drop.computeVertexNormals();
     this.drops = many(scene, drop, slime, 64); this.hang = Array.from({ length: 6 }, () => Math.random()); this.falling = []; this.smears = [];
@@ -149,7 +149,7 @@ export class ModLooks {
       if (on && this.P.touching[i] && h.p.distanceTo(j.last) > 0.05) { // smears
         const g = this.P.nearest(h.p); if (g) { j.last.copy(h.p); if (this.smears.length === 30) this.smears.shift(); this.smears.push({ t: 0, p: h.p.clone().addScaledVector(g.n, -TUNE.handR), q: Q().setFromUnitVectors(V(0, 0, 1), g.n), s: V(some(0.025, 0.045), some(0.02, 0.035), 0.004) }); } }
     });
-    this.skin.visible = k > 0; this.me.gloved(k > 0.5); /* slime comes through the fur, then replaces it */ if (k && this.skin.visible) for (let i = 0; i < 6; i++) {
+    this.goo.color.set(this.me.handColour); this.skin.visible = k > 0; this.me.gloved(k > 0.5); /* slime comes through the fur, then replaces it */ if (k && this.skin.visible) for (let i = 0; i < 6; i++) {
       const tip = this.me.tip(i / 3 | 0, i % 3, A); this.hang[i] += dt * (0.25 + 1.1 * left) * (0.7 + 0.1 * i); // slower and slower as the fuel runs out
       const p = this.hang[i], l = Math.min(1, p) ** 2 * 0.022 * k; if (on && p > 1 && this.falling.length < 16) { this.falling.push({ p: tip.clone().addScaledVector(DOWN, 0.056), v: 0, t: 0 }); this.hang[i] = 0; }
       put(this.drops, E.copy(tip).addScaledVector(DOWN, (0.006 * k + l) * 2), B.identity(), S.set(0.011 * k + l * 0.12, 0.006 * k + l, 0.011 * k + l * 0.12), WHITE);

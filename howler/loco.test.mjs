@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
 import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=9';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=9';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=12'; // also cuts the doorway into the cliff
-import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=2';
-import { parse, Orders, Line } from './buddy.js?v=13';
+import { Computer, isColour } from './computer.js?v=1';
+import { Land, shop, where, buttons, keys, PLACE, TURN } from './shop.js?v=13'; // also cuts the doorway into the cliff
+import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=3';
+import { parse, Orders, Line } from './buddy.js?v=14';
 import { advance, MARKS, PLANKS } from './menu.js?v=9';
 import { behind } from './mirror.js?v=3';
 import { sentences } from './voice.js?v=1';
@@ -284,6 +285,17 @@ buttons.forEach((b, i) => {
   const go = (k, slap) => run(p, k, () => { p.handL[1].lerp(slap ? b.p.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(0.25, 0.8, 0), 0.3); w.touch(1, buttons.map(o => distance(o, p.hands[1], n)), t += dt); });
   go(40); assert.equal(w.says(what, t), 'price'); go(200, true); assert.equal(w.says(what, t), 'are-you-sure', 'slap ' + i); assert.equal(w.owned.size, had, 'resting bought it'); go(30); go(30, true); assert.ok(w.owned.has(what) && w.owned.size === had + 1 && w.worn === -1, 'second slap ' + i);
 });
+// the computer: nothing changes before ENTER, lengths are capped, and only real colours count
+{ const is = { name: 'Howler 42', colour: '', room: 'lobby', status: '', mic: 'OFF' }, did = [], pc = new Computer({ now: () => is, set: (...a) => did.push(a) }), type = (...list) => list.forEach(k => pc.press(k, 0));
+  type(...Array(20).fill('DEL'), ...'BOB', 'SPACE', ...'THEMONKEYKING'); assert.equal(did.length, 0); type('ENTER'); assert.deepEqual(did.pop(), ['NAME', 'BOB THEMONKEYK']);
+  type('>', 'ENTER'); assert.deepEqual(did.pop(), ['COLOR', '']); type('R', '9', '0', 'B', '5', 'X', 'ENTER'); assert.deepEqual(did.pop(), ['COLOR', '#ff008e']); type('9', 'DEL', 'ENTER'); assert.deepEqual(did.pop(), ['COLOR', '']);
+  type('>', ...'AB', 'SPACE', ...'-7CDEFGHIJKLMN', 'ENTER'); assert.deepEqual(did.pop(), ['ROOM', 'AB-7CDEFGHIJ']); type('ENTER'); assert.deepEqual(did.pop(), ['ROOM', '']);
+  type('>', '3', '7', 'ENTER'); assert.deepEqual(did.pop(), ['MIC', 'PUSH TO TALK']); type('>'); assert.equal(pc.page, 'NAME'); type('<'); assert.equal(pc.page, 'MIC');
+  // a howler on the step reaches every key with a hand of its own, one smack is one letter, and a resting or sliding hand types nothing more
+  p = new Player(world); p.headL.set(0, 1, 0); rest(p); let t = 0; const said = [], go = (k, i, to) => run(p, k, () => { p.handL[i].lerp(to ? to.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(i ? 0.25 : -0.25, 1.1, 0), 0.35); said.push(pc.touch(i, keys.map(o => distance(o.solid, p.hands[i], n)), t += dt)); });
+  for (const k of keys) { const at = local(k.solid.p), over = k.solid.p.clone().setY(k.solid.p.y + 0.25); p.handL.forEach((h, i) => h.set(i ? 0.25 : -0.25, 1.1, 0)); p.spawn(inShop(-0.5, 1.3, Math.min(-0.65, Math.max(-2.2, at.z))), Math.PI / 2 + 2 * Math.acos(TURN.w) * Math.sign(TURN.y)); const i = k.u > 0 ? 1 : 0; go(40, i); assert.ok(p.head.y > 1.1 && p.head.y < 1.35, 'not standing on the step'); said.length = 0; go(40, i, over); go(30, i, k.solid.p); go(30, i, over); assert.deepEqual(said.filter(Boolean), [k.key], 'key ' + k.key); }
+}
+for (const bad of [null, 5, '', 'red', '#fff', '#12345g', '#1234567', ['#123456'], '#123456\n']) assert.ok(!isColour(bad)); assert.ok(isColour('#12abEF'));
 // the Claude buddy's orders come from outside: only known words get through, short and few
 assert.deepEqual(parse(' Say  Hi <b>you</b>!\r\nCOME;wave ; eval alert(1)\n\nsay\nconstructor;stop'), [{ verb: 'say', text: 'Hi <b>you</b>!' }, { verb: 'come', text: '' }, { verb: 'wave', text: '' }, { verb: 'stop', text: '' }]);
 for (const junk of [null, undefined, 5, {}, ['say x'], '', ';;;\n', '__proto__', 'say \u202e\u0007']) assert.deepEqual(parse(junk), []);

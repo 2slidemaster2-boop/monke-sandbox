@@ -1,6 +1,6 @@
 /* The POSH SHOP as solid shapes, dug into one cliff of the forest. shop-look.js draws exactly these.
    Everything here is in the designer's own coordinates until solid() puts it in the world. */
-import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
+import { Vector3, Quaternion, Euler, Matrix4 } from '../cubes/three.module.min.js';
 import { World, box } from './loco.js?v=9';
 import { shapes, bands } from './forest.js?v=9';
 import design from './shop-design.js?v=2';
@@ -21,7 +21,10 @@ const TOP = 5.25, SILL = 0.8, HEAD = 4.3, glazed = (x, z, long, turn, n, wide) =
     ...Array.from({ length: n }, (_, i) => -long / 2 + post + wide / 2 + i * step).flatMap(u => [put('space', u, SILL, wide, HEAD - SILL, 0.06), put('beam', u, SILL, 0.1, HEAD - SILL, 0.16, 'wood')])];
 };
 // what the design needs to be a closed cave, in the same form as its pieces
+const isBed = p => p[10] === 'wood' && p[11] === '#969492'; // the computer's keyboard: drawn flat on the desk, higher than a howler's eyes
 const EXTRA = [
+  ['floor', -1.158, 0.993, -1.42, 0.7, 0.1, 1.9, 0, 0, -25, 'wood', '#969492'], ['floor', -1.35, 1, -1.42, 0.2, 0.1, 1.8, 0, 0, 0, 'plain', '#2a2f31'], ['floor', -1.59, 0.95, -0.975, 0.34, 0.07, 0.1, 0, 0, 0, 'plain', '#000000'], // so it leans towards a step to stand on, with a lower one next to it. And what holds it up, and a bit more cable
+  ['floor', -0.7, 0, -1.42, 0.7, 0.7, 2, 0, 0, 0, 'wood'], ['floor', -0.7, 0, -0.22, 0.7, 0.35, 0.4, 0, 0, 0, 'wood'],
   ['floor', 6.125, 2.75, 3.5, 4.25, 0.5, 6, 0, 0, 0, 'stone'], ['floor', -0.125, 2.75, 0.125, 8.25, 0.5, 6.75, 0, 0, 0, 'stone'], ['floor', 2.125, 2.75, -7.875, 12.75, 0.5, 9.25, 0, 0, 0, 'stone'], // roof
   ['floor', 2.125, -0.52, -6, 12.75, 0.5, 13, 0, 0, 0, 'stone'], // under the gaps between the floors
   ['wall', -3.75, 0, -11.375, 1.75, 2.75, 0.5, 90, 0, 0, 'stone'], // the open end of the stairs
@@ -39,7 +42,7 @@ const EXTRA = [
   ...[-4.25, -5.25, -6.25, -7.25].map(z => ['button', -2.16, 0.42, z, 0.62, 0.2, 0.1, 90, 0, 0]), // one for each of MODS in hats.js, whose bars float above the stands. In front of the ledge, or hands would catch on it
   ...[-8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
 ];
-export const pieces = [...design.pieces.filter(p => !(p[0] === 'text' && NOTES.includes(p[11]))), ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin, more]) => ({
+export const pieces = [...design.pieces.filter(p => !isBed(p) && !(p[0] === 'text' && NOTES.includes(p[11]))), ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin, more]) => ({
   kind, skin, more, // more: a block's or a statue's colour, or the words of a text
   size: V(w, h, d), p: V(x, (kind === 'player' ? 0.8 : y) + h / 2, z), // the statue was drawn floating above its stump
   q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
@@ -48,6 +51,11 @@ export const pieces = [...design.pieces.filter(p => !(p[0] === 'text' && NOTES.i
 const solid = (p, half, q = new Quaternion()) => box(p.clone().applyQuaternion(TURN).add(PLACE), half, TURN.clone().multiply(q));
 const solids = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'head' ? V(0.9, 1, 0.9) : kind === 'player' ? V(0.45, 0.95, 0.55) : V(1, 1, 1)), q)); // 0.9: round ones, and a statue is mostly air
 export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = solids.filter(s => !buttons.includes(s)); // hands go through buttons, or a slap would throw you across the room
+
+// the computer's keys, on the leaning keyboard: [what they type, columns, rows] in rows of 15 cm. u goes right, v goes up, seen by somebody in front of it. Hands go through these too
+const LEAN = 25 * Math.PI / 180, flat = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(V(0, 0, -1), V(-Math.cos(LEAN), Math.sin(LEAN), 0), V(Math.sin(LEAN), Math.cos(LEAN), 0))), middle = V(-1.137, 1.088, -1.42);
+const key = (key, u, v, w = 0.13, h = 0.13) => { const p = V(u, v, 0.02).applyQuaternion(flat).add(middle); return { key, u, v, w, h, p, q: flat, solid: solid(p, V(w / 2, h / 2, 0.02), flat) }; };
+export const keys = [...['1234567890', 'QWERTYUIOP', 'ASDFGHJKL-', 'ZXCVBNM'].flatMap((row, j) => [...row].map((c, i) => key(c, -0.845 + i * 0.15, 0.225 - j * 0.15))), key('SPACE', 0.355, -0.225, 0.43), key('<', 0.695, 0.225), key('>', 0.845, 0.225), key('DEL', 0.77, 0.075, 0.28), key('ENTER', 0.77, -0.15, 0.28, 0.28)];
 
 // the cliff with a doorway in it: left, right and above. Only its front stays, the wood room is right behind
 const THIN = 1.45, wide = cliff.half.x, top = cliff.p.y + cliff.half.y, low = cliff.p.y - cliff.half.y, part = (x, X, y, Y) => Object.assign(solid(V((x + X) / 2, (y + Y) / 2, FACE - THIN), V((X - x) / 2, (Y - y) / 2, THIN)), { look: 'cliff' });

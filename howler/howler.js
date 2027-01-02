@@ -254,6 +254,16 @@ fur.onBeforeCompile = s => { // each tile repeats inside its own slot of the str
     .replace('#include <map_fragment>', `diffuseColor *= texture2D(map, vec2((floor(vTile + 0.5) + clamp(fract(vMapUv.x), 0.01, 0.99)) / ${tiles.length.toFixed(1)}, fract(vMapUv.y)));`);
 };
 
+// keeps the light and dark pixels of a texture but takes another colour. from: the material look was made of, dye: the colour, mean: the texture's middle colour, both { value }, only: which pixels
+export function dyes(look, from, dye, mean, only = 'true') {
+  const grey = 'vec3(0.2126, 0.7152, 0.0722)';
+  look.onBeforeCompile = s => { from.onBeforeCompile(s); s.uniforms.dye = dye; s.uniforms.mean = mean;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 dye, mean;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (${only}) { float k = dot(diffuseColor.rgb, ${grey}) / dot(mean, ${grey}); diffuseColor.rgb = dye * k + max(k - 1.0, 0.0) * 0.06; }`); };
+  look.customProgramCacheKey = () => 'dyed ' + only; return look; // or fur and blocks would share one shader
+}
+const TAN = '#b48f58', MEAN = { value: new THREE.Color(TAN) }; // m.fur
+
 // the bare head as plain triangles, for the shop's stands: in the head's own space, like the hats
 export function headShape() {
   const pos = [], p = geo.attributes.position, bone = geo.attributes.skinIndex, out = new THREE.BufferGeometry();
@@ -290,7 +300,11 @@ export class Howler {
     if (i === this.worn) return; this.worn = i; if (this.hat) this.hat.removeFromParent();
     this.hat = HATS[i] ? new THREE.Mesh(HATS[i].geo, INK) : null; if (this.hat) this.b[at.head].add(this.hat);
   }
-  get handColour() { return '#b48f58'; } // m.fur
+  get handColour() { return this.colour || TAN; }
+  tint(colour) { // the fur in another colour, or '' for its own. The sixth tile, bare skin, stays as it is
+    if (colour === this.colour) return; this.colour = colour; if (!colour) { this.skin.material = fur; return; }
+    this.dye ??= { value: new THREE.Color() }; this.dye.value.set(colour); this.skin.material = this.own ??= dyes(fur.clone(), fur, this.dye, MEAN, 'vTile < 4.5');
+  }
   gloved(on) { this.skin.geometry = on ? bare : geo; }
   glove(material) { const o = new THREE.SkinnedMesh(glove, material); o.frustumCulled = false; this.g.add(o); o.bind(this.skin.skeleton, new THREE.Matrix4()); return o; }
   limb(i) { return [at.arms[i].upper, at.arms[i].fore].map(n => this.b[n]); }
@@ -324,5 +338,5 @@ export class Howler {
     this.face.material.map = howl[Math.round(this.mouth * (howl.length - 1))]; this.face.morphTargetInfluences[0] = this.mouth;
     B[at.beard].position.y = -this.mouth * 0.02; B[at.jaw].position.y = -this.mouth * 0.022;
   }
-  dispose() { this.g.removeFromParent(); this.skin.skeleton.dispose(); this.face.material.dispose(); }
+  dispose() { this.g.removeFromParent(); this.skin.skeleton.dispose(); this.face.material.dispose(); if (this.own) this.own.dispose(); }
 }

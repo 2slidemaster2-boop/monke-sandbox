@@ -1,12 +1,12 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=12';
+import { pieces, PLACE, TURN } from './shop.js?v=13';
 import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5';
 import { TUNE } from './loco.js?v=9';
 import { PLANKS, TALL, THICK } from './menu.js?v=9';
 import { Mirror } from './mirror.js?v=3';
-import { Howler, headShape } from './howler.js?v=12';
+import { Howler, headShape, dyes } from './howler.js?v=13';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
@@ -28,12 +28,9 @@ const GLOW = new T.MeshBasicMaterial({ vertexColors: true });
 /* ---------- colours on textures, like in designer.html ---------- */
 const DYED = new Map(); // one material for each texture and colour
 function dyed(from, name, colour, only = 'true', mean) { // keeps the light and dark pixels of a material but takes this colour. mean: its middle colour
-  const key = name + colour; if (DYED.has(key)) return DYED.get(key); const look = from.clone(), grey = 'vec3(0.2126, 0.7152, 0.0722)'; DYED.set(key, look);
+  const key = name + colour; if (DYED.has(key)) return DYED.get(key); const look = from.clone(); DYED.set(key, look);
   if (!mean) { const { data } = from.map.image.getContext('2d').getImageData(0, 0, 32, 32), sum = [0, 0, 0], c = new T.Color(); let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3]) { c.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, T.SRGBColorSpace).toArray().forEach((v, j) => { sum[j] += v; }); n++; } mean = new T.Color(...sum.map(v => v / n)); }
-  look.onBeforeCompile = s => { from.onBeforeCompile(s); s.uniforms.dye = { value: new T.Color(colour) }; s.uniforms.mean = { value: mean };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 dye, mean;').replace('#include <color_fragment>', `#include <color_fragment>
-      if (${only}) { float k = dot(diffuseColor.rgb, ${grey}) / dot(mean, ${grey}); diffuseColor.rgb = dye * k + max(k - 1.0, 0.0) * 0.06; }`); };
-  look.customProgramCacheKey = () => 'dyed ' + only; return look; // or fur and blocks would share one shader
+  return dyes(look, from, { value: new T.Color(colour) }, { value: mean }, only);
 }
 // the words of a text piece in chunky pixels, on one line: [material, width, height] on a board this wide and tall. An ordinary font
 function letters(text, w, h) {

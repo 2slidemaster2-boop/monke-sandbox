@@ -44,13 +44,14 @@ a{color:#e8b13f}
 import * as T from '../cubes/three.module.min.js';
 import { Player, World, Flaps, TUNE, distance } from './loco.js?v=9';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=9';
-import { Land, where, buttons, HOLE } from './shop.js?v=12'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=15';
+import { Land, where, buttons, keys as letters, HOLE } from './shop.js?v=13'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=16';
 import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
 import { ModMenu, PLANKS } from './menu.js?v=9';
-import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=2';
-import { Buddy } from './buddy.js?v=13';
-import { Howler, openness } from './howler.js?v=12'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
+import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=3';
+import { Computer, isColour } from './computer.js?v=1';
+import { Buddy } from './buddy.js?v=14';
+import { Howler, openness } from './howler.js?v=13'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -167,7 +168,7 @@ const wallet = new Wallet(store('howler-shop'), s => store('howler-shop', s)), s
 /* ---------- text: fixed words are pictures from signs/, names and rooms use an ordinary font ---------- */
 const SIGNS = {}; for (const t of ['Turn on voice chat', 'Mic on, press to mute', 'Muted, press to unmute', 'Mic on', 'Muted', 'Mic off', 'Push off with your hands', 'No microphone found', 'Claude buddy']) { const i = SIGNS[t] = new Image(); i.alt = t; i.src = 'signs/' + t.toLowerCase().replace(/[^a-z]+/g, '-') + '.png'; }
 await Promise.all(Object.values(SIGNS).map(i => i.decode().catch(() => {}))); // a missing picture falls back to its words
-const sign = (el, t) => { if (el.dataset.t !== t) { el.dataset.t = t; el.replaceChildren(SIGNS[t].cloneNode()); } };
+const sign = (el, t) => { if (el.dataset.t !== t) { el.dataset.t = t; el.replaceChildren(SIGNS[t] ? SIGNS[t].cloneNode() : t); } };
 function label(sprite, text, height) { // text that also works inside a headset
   if (sprite.text === text) return; sprite.text = text; if (sprite.material.map) sprite.material.map.dispose();
   const c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 40px system-ui,sans-serif', pic = SIGNS[text] && SIGNS[text].naturalWidth ? SIGNS[text] : null; g.font = font;
@@ -186,6 +187,7 @@ const spot = () => ({ p: V(), q: Q(), curl: [0, 0, 0], want: [0, 0, 0] });
 const hands = [0, 1].map(() => ({ ...spot(), rq: Q(), src: null, hit: false }));
 const me = new Howler(sc), keys = {}, modMenu = () => { if (wallet.owned.has(MENU)) planks.open = !planks.open; }; let pitch = 0, playing = false, started = false, third = false;
 P.headL.set(0, 1, 0); P.spawn(SPAWN, 0);
+let colour = store('howler-colour'); if (!isColour(colour)) colour = ''; me.tint(colour);
 
 function buzz(h, a, ms) { const g = h.src && h.src.gamepad, p = g && g.hapticActuators && g.hapticActuators[0]; if (p && p.pulse) p.pulse(a, ms); }
 function thud(loud, long = 0.09, pitch = 500) { // a soft pat when a hand lands
@@ -251,7 +253,7 @@ function vr(dt, fr) {
   seen.forEach((ok, i) => { if (!ok) { P.handL[i].set(i ? 0.2 : -0.2, -0.25, 0).add(P.headL); hands[i].src = null; hands[i].want = [0, 0, 0]; } });
   if (!VR.init) { VR.init = true; const f = V(0, 0, -1).applyQuaternion(eye.transform.orientation); P.spawn(HD.clone(), P.yaw - Math.atan2(-f.x, -f.z)); }
   if (Math.abs(stick) < 0.4) VR.turned = false; else if (Math.abs(stick) > 0.7 && !VR.turned) { VR.turned = true; P.turn(-Math.sign(stick) * Math.PI / 4); }
-  if (mute && !VR.btn) micToggle(); VR.btn = mute; if (x && !VR.menu) modMenu(); VR.menu = x;
+  if (mute && !VR.btn) micKey(); VR.btn = mute; if (x && !VR.menu) modMenu(); VR.menu = x;
   const speeds = lastArm.map((o, i) => { const now = P.handL[i].clone().sub(P.headL), v = now.clone().sub(o).divideScalar(dt); o.copy(now); return v; }), strong = swing.update(speeds, dt);
   if (strong >= 0 && seen[0] && seen[1] && !P.hands.some((h, i) => P.touching[i] || P.world.cast(h, 0, V(0, -1, 0), 0.3)) && P.flap(strong, speeds[0].add(speeds[1]).multiplyScalar(-0.3).setY(0).clampLength(0, 2).applyQuaternion(P.q))) looks.flap(); // not when reaching for the ground to walk
   powers(squeeze, i => P.hands[i]);
@@ -314,7 +316,7 @@ function net(dt) {
     const { a, m } = o.presence; if (o.sameTab || !Array.isArray(a) || a.length !== SIZE) continue; seen.add(o.peer); let A = peers.get(o.peer);
     if (!A) peers.set(o.peer, A = { body: new Howler(sc), tag: sprite(), at: three(), to: three(), raw: null, fresh: true, mouth: 0 });
     if (A.raw !== a) { A.raw = a; decode(a, A); if (A.to.head.p.distanceTo(A.at.head.p) > 4) A.fresh = true; }
-    A.call = Array.isArray(m) && typeof m[0] === 'string' ? m[0].slice(0, 64) : ''; label(A.tag, Array.isArray(m) && typeof m[1] === 'string' && m[1].slice(0, 14) || 'Howler', 0.09); A.body.wear(Array.isArray(m) && isHat(m[2]) ? m[2] : -1);
+    A.call = Array.isArray(m) && typeof m[0] === 'string' ? m[0].slice(0, 64) : ''; label(A.tag, Array.isArray(m) && typeof m[1] === 'string' && m[1].slice(0, 14) || 'Howler', 0.09); A.body.wear(Array.isArray(m) && isHat(m[2]) ? m[2] : -1); A.body.tint(Array.isArray(m) && isColour(m[4]) ? m[4] : '');
     looks.planks.hear(A, readPlanks(Array.isArray(m) ? m[3] : null, A.to.head.p));
   }
   for (const [k, A] of peers) if (!seen.has(k)) { looks.planks.hear(A, []); A.body.dispose(); A.tag.removeFromParent(); A.tag.material.map.dispose(); A.tag.material.dispose(); peers.delete(k); }
@@ -325,7 +327,7 @@ function net(dt) {
   }
   const n = peers.size + 1, t = !room.connected() ? room.why || 'Connecting' : n === 1 ? 'Just you in ' + code : n + ' howlers in ' + code; for (const e of [$('net'), $('who')]) if (e.textContent !== t) e.textContent = t;
   if ((netT -= dt) > 0) return; netT = 0.045; const pr = room.getPeer();
-  const mine = { a: [...pk(HD, HQ), ...hands.flatMap(h => pk(h.p, h.q)), ...hands.flatMap(h => h.curl.map(c => Math.round(c * 10))), Math.round(VO.mouth * 10)], m: [pr ? pr.id : '', myName(), wallet.worn, sayPlanks(P.slabs)] }, patch = {};
+  const mine = { a: [...pk(HD, HQ), ...hands.flatMap(h => pk(h.p, h.q)), ...hands.flatMap(h => h.curl.map(c => Math.round(c * 10))), Math.round(VO.mouth * 10)], m: [pr ? pr.id : '', myName(), wallet.worn, sayPlanks(P.slabs), colour] }, patch = {};
   for (const k in mine) { const s = JSON.stringify(mine[k]); if (sent[k] !== s) { sent[k] = s; patch[k] = mine[k]; } }
   if (Object.keys(patch).length) room.presence(patch);
 }
@@ -341,18 +343,25 @@ function audio() {
   if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); mix = ac.createDynamicsCompressor(); mix.connect(ac.destination);
   hiss = ac.createBuffer(1, ac.sampleRate / 2, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
-const VO = { stream: null, an: null, busy: false, mute: false, peer: null, calls: new Map(), inn: new Map(), t: 0, mouth: 0, buf: new Float32Array(1024) };
-const micText = () => VO.stream ? VO.mute ? 'Muted' : 'Mic on' : 'Mic off';
-const micSay = () => { sign($('mic'), VO.stream ? VO.mute ? 'Muted, press to unmute' : 'Mic on, press to mute' : 'Turn on voice chat'); sign($('state'), micText()); label(micTag, micText(), 0.025); };
+const VO = { stream: null, an: null, busy: false, mute: false, push: false, off: false, peer: null, calls: new Map(), inn: new Map(), t: 0, mouth: 0, buf: new Float32Array(1024) };
+const micText = () => VO.stream ? VO.mute ? VO.push ? `Hold ${VR.on ? 'Y' : 'M'} to talk` : 'Muted' : 'Mic on' : 'Mic off'; // push: only heard while a button is held. off: stays off, even if the question for the microphone is answered later
+const micSay = () => { sign($('mic'), VO.stream && VO.push ? 'Push to talk is on, press for always on' : VO.stream ? VO.mute ? 'Muted, press to unmute' : 'Mic on, press to mute' : 'Turn on voice chat'); sign($('state'), micText()); label(micTag, micText(), 0.025); };
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+const quiet = on => { VO.mute = on; VO.stream.getAudioTracks().forEach(t => { t.enabled = !on; }); micSay(); };
+function micOff() { if (VO.stream) VO.stream.getTracks().forEach(t => t.stop()); VO.stream = VO.an = null; VO.mute = false; for (const c of VO.calls.values()) c.close(); VO.calls.clear(); micSay(); }
+const micKey = () => { if (!VO.push || !VO.stream) micToggle(); }; // with push to talk the same key is held instead, see voice()
+function setMic(mode) { // from the shop's computer
+  VO.push = mode === 'PUSH TO TALK'; VO.off = mode === 'OFF'; if (VO.off) { micOff(); return say('Mic off'); }
+  if (VO.stream) { quiet(VO.push); say(micText()); } else micToggle();
+}
 async function micToggle() { // the microphone is only ever asked for from a button press: this one, or talking to Claude
   if (VO.busy) return; audio();
-  if (VO.stream) { VO.mute = !VO.mute; VO.stream.getAudioTracks().forEach(t => { t.enabled = !VO.mute; }); say(micText()); return micSay(); }
-  VO.busy = true;
+  if (VO.stream) { VO.push = false; quiet(!VO.mute); return say(micText()); }
+  VO.busy = true; VO.off = false;
   try {
-    const s = await navigator.mediaDevices.getUserMedia(MIC);
-    VO.an = ac.createAnalyser(); VO.an.fftSize = 1024; ac.createMediaStreamSource(s).connect(VO.an); VO.stream = s; VO.t = 0; say('Mic on');
-    s.getAudioTracks()[0].onended = () => { VO.stream = VO.an = null; VO.mute = false; for (const c of VO.calls.values()) c.close(); VO.calls.clear(); micSay(); };
+    const s = await navigator.mediaDevices.getUserMedia(MIC); if (VO.off) { s.getTracks().forEach(t => t.stop()); VO.busy = false; return; }
+    VO.an = ac.createAnalyser(); VO.an.fftSize = 1024; ac.createMediaStreamSource(s).connect(VO.an); VO.stream = s; VO.t = 0; quiet(VO.push); say(micText());
+    s.getAudioTracks()[0].onended = micOff;
   } catch (e) { say('No microphone found'); }
   VO.busy = false; micSay();
 }
@@ -366,6 +375,7 @@ function hear(q, p) { // quieter with distance, and from the side it is on
   q.pan.pan.value = clamp(d.dot(V(1, 0, 0).applyQuaternion(HQ)) / Math.max(l, 1) * 0.8, -1, 1); q.g.gain.setTargetAtTime(1.6 * Math.max(0.1, 1 / (1 + l * l * 0.02)), ac.currentTime, 0.05);
 }
 function voice(dt) {
+  if (VO.push && VO.stream) { const shut = !(VR.on ? VR.btn : keys.KeyM); if (shut !== VO.mute) quiet(shut); }
   let loud = 0; if (VO.an && !VO.mute) { VO.an.getFloatTimeDomainData(VO.buf); for (const v of VO.buf) loud += v * v; loud = Math.sqrt(loud / VO.buf.length); }
   const open = openness(loud); VO.mouth = T.MathUtils.damp(VO.mouth, open, open > VO.mouth ? 30 : 14, dt);
   if (VO.buddy && buddy.on) hear(VO.buddy, buddy.P.head);
@@ -383,20 +393,32 @@ function voice(dt) {
   for (const A of peers.values()) { const q = VO.inn.get(A.call); if (q) hear(q, A.at.head.p); }
 }
 
+/* ---------- the shop's computer ---------- */
+const pc = new Computer({
+  now: () => ({ name: myName(), colour, room: code || 'nowhere', status: $('net').textContent, mic: !VO.stream ? 'OFF' : VO.push ? 'PUSH TO TALK' : 'ON' }),
+  set: (page, value) => {
+    if (page === 'NAME') { $('name').value = value; $('name').value = myName(); store('howler-name', myName()); }
+    if (page === 'COLOR') { colour = value; store('howler-colour', colour); me.tint(colour); }
+    if (page === 'ROOM') location.hash = clean(value);
+    if (page === 'MIC') setMic(value);
+  } }); shop.rooms.add(pc.build());
+const typed = i => { thud(0.35, 0.05, 2200); if (i >= 0) buzz(hands[i], 0.7, 35); };
+const aimedKey = () => { const way = V(0, 0, -1).applyQuaternion(HQ); if (!where(HD).shop) return -1; const hit = new World(letters.map(k => k.solid)).cast(HD, 0, way, 2.5); return hit ? letters.findIndex(k => distance(k.solid, hit.point, M) < 0.01) : -1; };
+
 /* ---------- menu and keys ---------- */
 $('name').value = store('howler-name') || 'Howler ' + (10 + Math.random() * 89 | 0); $('net').textContent = 'Ready'; enter(); micSay(); addEventListener('hashchange', enter);
-function begin() { store('howler-name', myName()); audio(); started = true; enter(); }
+function begin() { store('howler-name', myName()); pc.load(); audio(); started = true; enter(); }
 function menu(open) { playing = !open; $('menu').hidden = !open; $('dot').hidden = $('hud').hidden = open; if (open) for (const k in keys) keys[k] = false; }
 $('play').onclick = () => { begin(); menu(false); const p = $('c').requestPointerLock(); if (p) p.catch(() => {}); };
 $('mic').onclick = micToggle;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !VR.on) menu(true); });
 addEventListener('keydown', e => {
   if (!playing || e.ctrlKey || e.metaKey) return; if (e.code === 'Escape') return menu(true); if (e.code === 'Space') e.preventDefault(); if (e.repeat) return;
-  keys[e.code] = true; if (e.code === 'KeyM') micToggle(); if (e.code === 'KeyX') modMenu(); if (e.code === 'KeyV') third = !third;
+  keys[e.code] = true; if (e.code === 'KeyM') micKey(); if (e.code === 'KeyX') modMenu(); if (e.code === 'KeyV') third = !third;
 });
 addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const button = e => e.button === 2 ? 'mouse1' : 'mouse0';
-addEventListener('mousedown', e => { if (!playing) return; const mod = VR.on ? -1 : aimedMod(); if (mod >= 0) return flipMod(mod); keys[button(e)] = true; if (!VR.on) buddy.click(HD, V(0, 0, -1).applyQuaternion(HQ)); }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousedown', e => { if (!playing) return; const mod = VR.on ? -1 : aimedMod(); if (mod >= 0) return flipMod(mod); const key = VR.on ? -1 : aimedKey(); if (key >= 0) { typed(-1); return pc.press(letters[key].key, performance.now() / 1000); } keys[button(e)] = true; if (!VR.on) buddy.click(HD, V(0, 0, -1).applyQuaternion(HQ)); }); addEventListener('mouseup', e => { keys[button(e)] = false; }); addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('pointermove', e => { if (!playing || !document.pointerLockElement) return; P.setYaw(P.yaw - e.movementX * 0.0025); pitch = clamp(pitch - e.movementY * 0.0025, -1.5, 1.5); });
 if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { $('vr').hidden = !ok; if (ok) $('play').className = ''; }).catch(() => {});
 $('vr').onclick = async () => {
@@ -415,7 +437,7 @@ function frame(dt, fr) {
   move(dt, fr); net(dt); voice(dt); sky.position.copy(HD);
   const under = P.world.depth(HD) > 0, t = performance.now() / 1000; cave.visible = under; twigSkin.visible = murk.visible = !under; sc.fog.near = under ? 0 : 14; sc.fog.far = under ? 30 : 75;
   water.position.y = PIT.level + Math.sin(t * 1.7) * 0.02; water.material.map.offset.set(Math.sin(t * 0.5) * 0.2, t * 0.06); ray.material.opacity = 0.2 + Math.sin(t * 1.3) * 0.05;
-  const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); }); me.wear(wallet.worn);
+  const at = where(HD); if (at.shop) P.hands.forEach((p, i) => { if (wallet.touch(i, buttons.map(b => distance(b, p, M)), t)) buzz(hands[i], 1, 120); if (VR.on && pc.touch(i, letters.map(k => distance(k.solid, p, M)), t)) typed(i); }); if (at.shop) pc.update(t); me.wear(wallet.worn);
    shop.rooms.visible = at.shop; forest.visible = at.forest; shop.update(t, at.trophy);
   buddy.update(dt, t, HD, VR.on ? P.hands : null); if ($('buddy').textContent !== buddy.state) { $('buddy').textContent = buddy.state; $('buddy').hidden = !buddy.on; }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').hidden = true;
@@ -427,5 +449,5 @@ function frame(dt, fr) {
 }
 ren.compile(sc, view); // or the first look into the shop would stutter
 let last = 0; ren.setAnimationLoop((t, fr) => { const dt = clamp((t - last) / 1000, 0.001, 0.05); last = t; frame(dt, fr); });
-window.howlerGame = { buddy, looks, wallet, planks, shop, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
+window.howlerGame = { pc, buddy, looks, wallet, planks, shop, P, VR, VO, hands, peers, me, ren, sc, view, frame, decode, three, shapes, get room() { return room; }, look(yaw, up) { P.setYaw(yaw); pitch = up; } };
 </script></body></html>
