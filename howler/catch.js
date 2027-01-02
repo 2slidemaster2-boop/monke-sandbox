@@ -1,7 +1,8 @@
 /* "Catch the Mods" as the player sees it: the arena, what lies and flies around in it, and what the own hands do there. The rules are in match.js. */
 import * as T from '../cubes/three.module.min.js';
 import { TUNE, box as solid, distance } from './loco.js?v=9';
-import { Match, ArenaWorld, readView, arena, spot, START, CENTRE, R, LAVA, WALL, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=2';
+import { maps, spot, nextMap, ArenaWorld, CENTRE, LAVA } from './maps.js?v=1';
+import { Match, readView, START, BOX, RULES, crateY, seg, LOOSE_MENU } from './match.js?v=3';
 import { MENU, MODS, INK, ink, merge } from './hats.js?v=5';
 import { LOOKS, box } from './textures.js';
 import { Mode } from './mode.js?v=1';
@@ -13,13 +14,14 @@ export class Catch extends Mode {
   kind = 'catch';
   constructor(host) {
     super(host, START, Math.PI / 4, ['CATCH', 'THE MODS'], '#ffb52e'); Object.assign(this, { stun: 0, sunk: false, count: 0, pick: [0, 0], was: [false, false], v: [V(), V()], old: [V(), V()], oldHead: V(), shownAt: new Map(), firm: new Set() }); // firm: crates on the floor that have become solid
-    this.land = this.P.world; this.world = new ArenaWorld(); this.build();
+    this.land = this.P.world; this.worlds = maps.map((_, i) => new ArenaWorld(i)); this.map = -1; this.text = ''; this.build(); // map: the last one played here, so whoever is the host picks another
   }
   /* ---------- who is who ---------- */
   ghost(id) { const p = this.s && this.s.players.get(id); return this.on && !(p && p.alive); }
   get floating() { return this.on && (this.sunk || this.ghost(this.ME)); }
   hears(id) { return !this.on || this.ghost(id) === this.ghost(this.ME); } // the living and the ghosts cannot hear each other
-  make(n) { return new Match([...this.bodies().keys()], n); }
+  make(n) { return new Match([...this.bodies().keys()], n, Math.random, nextMap(this.map)); }
+  get mercy() { const s = this.s; return this.on && s.phase === 'go' ? Math.max(0, Math.ceil(RULES.mercy - s.t - (performance.now() / 1000 - this.at))) : 0; }
   read(s) { return readView(s); }
   news(v) { return [v.ph, v.pl, v.it.map(o => o[5] ? [o[0], o[5], o[6]] : o), v.cr]; }
   /* ---------- a new state of things ---------- */
@@ -32,15 +34,15 @@ export class Catch extends Mode {
       if (!my.alive && old.alive) this.die();
     }
     if (my && this.gear) { if (my.menu) this.gear.owned.add(MENU); else this.gear.owned.delete(MENU); this.gear.slots = my.slots; for (const [i, mod] of MODS.entries()) if (my.slots.includes(i)) { if (!this.gear.owned.has(mod)) { this.gear.owned.add(mod); this.thud(0.6); this.say('Slap it in your menu to switch it on'); } } else { this.gear.owned.delete(mod); this.gear.on.delete(mod); } }
-    if (was && was.phase !== s.phase) { if (s.phase === 'go') { this.say('Go! Grab a menu and slap it on your other arm'); this.thud(1, 0.3, 800); } if (s.phase === 'end') this.say(s.winner === this.ME ? 'You win!' : s.winner ? `${this.nameOf(s.winner)} wins!` : s.solo ? 'Practice is over' : 'Nobody is left. A draw!'); }
+    if (was && was.phase !== s.phase) { if (s.phase === 'go') { this.say(`Go! Grab a menu and slap it on your other arm. No punching or stealing for ${RULES.mercy} seconds`); this.thud(1, 0.3, 800); } if (s.phase === 'end') this.say(s.winner === this.ME ? 'You win!' : s.winner ? `${this.nameOf(s.winner)} wins!` : s.solo ? 'Practice is over' : 'Nobody is left. A draw!'); }
     if (was) for (const [i, c] of was.crates) { const now = s.crates.get(i); if (!now || now.left < c.left) { this.looks.bits.sparks(c.p, now ? 8 : 20); this.thud(now ? 0.4 : 0.8, now ? 0.08 : 0.2, 700); } }
   }
   enter(my) {
-    const { P } = this, owned = new Set(), on = new Set(); this.on = true; this.sunk = false; this.stun = 0; this.count = 0; this.was = [false, false]; this.pick = [0, 0]; this.shownAt.clear();
+    const { P } = this, owned = new Set(), on = new Set(); this.on = true; this.sunk = false; this.stun = 0; this.count = 0; this.was = [false, false]; this.pick = [0, 0]; this.shownAt.clear(); this.map = this.s.map; this.scenes.forEach((g, i) => { g.visible = i === this.map; }); this.dome.material.map = this.skies[this.map]; this.sign.position.copy(CENTRE).y += maps[this.map].sign; this.mild = false;
     this.gear = { owned, on, slots: Array(RULES.slots).fill(-1), flip: mod => { if (!owned.has(mod)) return false; if (!on.delete(mod)) on.add(mod); return true; } }; // like a Wallet, but only for this match
-    this.swap(this.world); this.group.visible = true; if (my && my.alive) { const at = spot(my.spot); P.spawn(at.p, at.yaw); } else { this.haunt(); this.say('A match is on. You are a ghost until it ends'); }
+    this.swap(this.worlds[this.map]); this.group.visible = true; if (my && my.alive) { const at = spot(this.map, my.spot); P.spawn(at.p, at.yaw); } else { this.haunt(); this.say('A match is on. You are a ghost until it ends'); }
   }
-  leave() { if (!this.on) return; this.on = false; this.post.rest = performance.now() / 1000; this.firm.clear(); this.s = this.gear = null; this.sunk = false; this.group.visible = this.sign.visible = false; this.swap(this.land); this.home(); this.peers.forEach(a => a.body.ghost(false)); this.me_.ghost(false); this.retune(); }
+  leave() { if (!this.on) return; this.on = false; this.text = ''; this.post.rest = performance.now() / 1000; this.firm.clear(); this.s = this.gear = null; this.sunk = false; this.group.visible = this.sign.visible = false; this.swap(this.land); this.home(); this.peers.forEach(a => a.body.ghost(false)); this.me_.ghost(false); this.retune(); }
   swap(world) { const { P, planks } = this; P.world.extra = []; P.slabs = []; P.world = world; world.extra = []; P.fuel = { ...TUNE.fuel }; planks.open = false; planks.p = 0; this.retune(); }
   haunt() { this.P.spawn(V(0, 5, 9).add(CENTRE), 0); this.retune(); }
   die() { for (let i = 0; i < 12; i++) this.looks.bits.flame(this.P.head, A.set(0, 2, 0), 1); this.sunk = false; this.haunt(); this.say(this.VR.on ? 'You are out. Fly with the left stick. Only ghosts can hear you' : 'You are out. Fly with WASD, Space and Shift. Only ghosts can hear you'); }
@@ -56,7 +58,7 @@ export class Catch extends Mode {
       if (is && !this.was[i]) this.pick[i] = this.VR.on ? 0.3 : 9; else this.pick[i] -= dt; this.was[i] = is; const have = this.holding(i); if (!is) this.pick[i] = 0;
       if (have && !is && this.once('d' + i, 0.3)) { const v = this.VR.on ? this.v[i].clone() : V(0, 0.15, -1).applyQuaternion(this.HQ).multiplyScalar(6).add(this.P.vel); this.ask({ e: 'drop', i: have.i, v: v.toArray().map(x => Math.round(x * 100) / 100) }); }
       if (have || !is) return false; const h = this.P.hands[i], far = this.VR.on ? 0.24 : 0.4; let best = null, d = far;
-      for (const [k, o] of this.s.items) { if (o.by === this.ME && o.hand === i) continue; const e = this.place(k, o).distanceTo(h); if (e < d) { d = e; best = k; } }
+      for (const [k, o] of this.s.items) { if (o.by === this.ME && o.hand === i || o.by && o.by !== this.ME && this.mercy) continue; const e = this.place(k, o).distanceTo(h); if (e < d) { d = e; best = k; } }
       if (best !== null) { if (this.pick[i] > 0 && this.once('g' + i, 0.12)) { this.ask({ e: 'grab', i: best, h: i }); this.buzz(this.hands[i], 0.5, 30); } return false; } return this.pick[i] < 8; // on a desktop there are other keys for platforms
     });
   }
@@ -70,7 +72,7 @@ export class Catch extends Mode {
       }
       const fast = A.subVectors(this.v[i], go); if (fast.length() < 1.8) return; const u = fast.clone().normalize();
       for (const [k, c] of this.s.crates) if (this.age(c) > 0 && crateY(this.age(c)) <= BOX && Math.max(Math.abs(h.x - c.p.x), Math.abs(h.y - c.p.y), Math.abs(h.z - c.p.z)) < BOX + 0.16 && this.once('h' + i, 0.3)) { this.ask({ e: 'hit', i: k, h: i }); this.buzz(this.hands[i], 0.8, 50); }
-      for (const [id, a] of this.peers) { if (this.ghost(id)) continue; const q = a.at.head.p; if (seg(h, q, M.copy(q).setY(q.y - 0.45)) < 0.3 && u.dot(M.subVectors(q, P.head).normalize()) > 0 && this.once('p' + i, RULES.every)) { this.ask({ e: 'punch', to: id, h: i }); this.thud(0.7, 0.12, 400); this.buzz(this.hands[i], 1, 70); this.looks.bits.sparks(h, 5); } }
+      if (!this.mercy) for (const [id, a] of this.peers) { if (this.ghost(id)) continue; const q = a.at.head.p; if (seg(h, q, M.copy(q).setY(q.y - 0.45)) < 0.3 && u.dot(M.subVectors(q, P.head).normalize()) > 0 && this.once('p' + i, RULES.every)) { this.ask({ e: 'punch', to: id, h: i }); this.thud(0.7, 0.12, 400); this.buzz(this.hands[i], 1, 70); this.looks.bits.sparks(h, 5); } }
     });
   }
   fill(have, k) { const my = this.me(); if (my.slots.includes(have.kind)) { if (this.once('twice', 3)) this.say('You have that one already'); } else this.ask({ e: 'slot', i: have.i, s: k }); }
@@ -87,29 +89,35 @@ export class Catch extends Mode {
   update(dt, t, slaps) {
     if (!this.run(dt, slaps)) return; const now = performance.now() / 1000; const { P, s } = this, my = this.me(), age = now - this.at; this.touch(dt); this.stun = Math.max(0, this.stun - dt);
     // kept in place until GO, and out below the lava
-    if (my && my.alive && s.phase === 'count') { const at = spot(my.spot).p, d = A.subVectors(P.head, at).setY(0), far = d.length(); if (far > 0.5) { d.multiplyScalar(0.5 / far - 1); for (const p of [P.pos, P.head, P.lastHead, P.lastPos, ...P.hands]) p.add(d); P.vel.x = P.vel.z = 0; } }
-    if (my && my.alive && P.head.y < CENTRE.y + LAVA + 0.5) { if (s.phase === 'go') { if (!this.sunk) { this.sunk = true; this.thud(1, 0.5, 250); } } else { const at = spot(my.spot); P.spawn(at.p, at.yaw); } }
-    const left = Math.ceil(s.t - age), text = s.phase === 'count' ? String(Math.max(1, left)) : s.phase === 'end' ? s.winner ? `${s.winner === this.ME ? 'You win' : this.nameOf(s.winner) + ' wins'}` : 'Game over' : s.t + age < 2 ? 'GO!' : `${[...s.players.values()].filter(p => p.alive).length} alive`;
-    this.sign.visible = true; this.label(this.sign, text, 1.1); if (s.phase === 'count' && left !== this.count) { this.count = left; this.thud(0.5, 0.1, 900); this.say(`${Math.max(1, left)}`); }
+    if (my && my.alive && s.phase === 'count') { const at = spot(s.map, my.spot).p, d = A.subVectors(P.head, at).setY(0), far = d.length(); if (far > 0.5) { d.multiplyScalar(0.5 / far - 1); for (const p of [P.pos, P.head, P.lastHead, P.lastPos, ...P.hands]) p.add(d); P.vel.x = P.vel.z = 0; } }
+    if (my && my.alive && P.head.y < CENTRE.y + LAVA + 0.5) { if (s.phase === 'go') { if (!this.sunk) { this.sunk = true; this.thud(1, 0.5, 250); } } else { const at = spot(s.map, my.spot); P.spawn(at.p, at.yaw); } }
+    const left = Math.ceil(s.t - age), mercy = this.mercy, name = maps[s.map].name, text = s.phase === 'count' ? `${name}   ${Math.max(1, left)}` : s.phase === 'end' ? s.winner ? `${s.winner === this.ME ? 'You win' : this.nameOf(s.winner) + ' wins'}` : 'Game over' : s.t + age < 2 ? 'GO!' : mercy ? `Mercy ${mercy}` : s.t + age < RULES.mercy + 3 ? 'FIGHT!' : `${[...s.players.values()].filter(p => p.alive).length} alive`;
+    this.sign.visible = true; this.label(this.sign, text, 1.1); if (s.phase === 'count' && left !== this.count) { this.count = left; this.thud(0.5, 0.1, 900); this.say(`${name}   ${Math.max(1, left)}`); }
+    this.text = mercy ? `Mercy ${mercy}` : ''; if (this.mild && !mercy && s.phase === 'go') { this.say('Mercy is over. You can punch and steal now!'); this.thud(1, 0.4, 1100); this.hands.forEach(h => this.buzz(h, 1, 250)); } this.mild = mercy > 0;
     for (const [id, a] of this.peers) a.body.ghost(this.ghost(id)); this.me_.ghost(this.ghost(this.ME));
     this.draw(dt, t);
   }
   /* ---------- drawing ---------- */
   build() {
     const g = this.group = new T.Group(), model = this.shop.menu, many = (geo, mat, n) => { const o = new T.InstancedMesh(geo, mat, n); o.frustumCulled = false; o.count = 0; g.add(o); return o; }, sheet = (w, h, paint) => { const c = document.createElement('canvas'), t = new T.CanvasTexture(c); c.width = w; c.height = h; paint(c.getContext('2d')); t.colorSpace = T.SRGBColorSpace; t.magFilter = T.NearestFilter; return t; };
-    g.visible = false; this.sc.add(g); const lots = {}; for (const o of arena) if (o.look !== 'floor') (lots[o.look] ??= []).push(box(...o.half.clone().multiplyScalar(2), o.look).geometry.applyMatrix4(m4.compose(o.p, o.q, o.half.clone().multiplyScalar(2))));
-    const top = new T.CylinderGeometry(R / Math.cos(Math.PI / 8), R / Math.cos(Math.PI / 8) - 2, 1.2, 8, 1).rotateY(Math.PI / 8).toNonIndexed().translate(0, -0.6, 0), p = top.attributes.position, uv = top.attributes.uv, nor = top.attributes.normal; for (let i = 0; i < p.count; i++) if (Math.abs(nor.getY(i)) > 0.9) uv.setXY(i, p.getX(i), p.getZ(i)); else uv.setXY(i, uv.getX(i) * 90, uv.getY(i) * 1.2);
-    (lots.stone ??= []).push(top.translate(...CENTRE.toArray()), ...[...'1234'].map((_, i) => box(1.6, 9, 1.6, 'stone').geometry.applyMatrix4(m4.compose(V(Math.sin(i * 1.571 + 0.785) * 7, -5.4, Math.cos(i * 1.571 + 0.785) * 7).add(CENTRE), Q(), V(1.6, 9, 1.6))))); // it stands on four legs
-    for (const [look, list] of Object.entries(lots)) { const mat = LOOKS[look].clone(); mat.fog = false; g.add(new T.Mesh(merge(list), mat)); }
+    g.visible = false; this.sc.add(g);
+    this.scenes = maps.map(map => {
+      const scene = new T.Group(), lots = {}; g.add(scene); for (const o of map.solids) if (o.look !== 'floor') (lots[o.look] ??= []).push(box(...o.half.clone().multiplyScalar(2), o.look).geometry.applyMatrix4(m4.compose(o.p, o.q, o.half.clone().multiplyScalar(2))));
+      const corners = r => Array.from({ length: 8 }, (_, i) => new T.Vector2(Math.sin((i + 0.5) * Math.PI / 4), Math.cos((i + 0.5) * Math.PI / 4)).multiplyScalar(r / Math.cos(Math.PI / 8)));
+      for (const f of map.floors) { const shape = new T.Shape(corners(f.r)); if (f.hole) shape.holes.push(new T.Path(corners(f.hole))); (lots[f.look] ??= []).push(new T.ExtrudeGeometry(shape, { depth: f.thick, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(f.x, f.y - f.thick, f.z).translate(...CENTRE.toArray())); }
+      for (const [x, z] of map.legs) (lots.stone ??= []).push(box(1.6, 9, 1.6, 'stone').geometry.applyMatrix4(m4.compose(V(x, -5.3, z).add(CENTRE), Q(), V(1.6, 9, 1.6)))); // it stands on legs
+      for (const [look, list] of Object.entries(lots)) { const mat = LOOKS[look].clone(); mat.fog = false; mat.color.set(map.tint); scene.add(new T.Mesh(merge(list), mat)); } return scene;
+    });
     const lava = this.lava = sheet(64, 64, c => { c.fillStyle = '#d83a0a'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 260; i++) { c.fillStyle = ['#ff7a1a', '#ffb52e', '#a81f06', '#7a1404', '#ff5a10'][i % 5]; c.fillRect(Math.random() * 64 | 0, Math.random() * 64 | 0, 2 + Math.random() * 9 | 0, 1 + Math.random() * 3 | 0); } }); lava.wrapS = lava.wrapT = T.RepeatWrapping; lava.repeat.set(26, 26);
     const pool = new T.Mesh(new T.CircleGeometry(130, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: lava, fog: false })); pool.position.copy(CENTRE).y += LAVA; g.add(pool);
-    const night = sheet(1, 64, c => { const k = c.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, '#1a1230'); k.addColorStop(0.36, '#5a2338'); k.addColorStop(0.5, '#f0742a'); k.addColorStop(1, '#f0742a'); c.fillStyle = k; c.fillRect(0, 0, 1, 64); }), dome = new T.Mesh(new T.SphereGeometry(132, 16, 10), new T.MeshBasicMaterial({ map: night, side: T.BackSide, fog: false, depthWrite: false })); dome.position.copy(CENTRE); dome.renderOrder = -1; g.add(dome);
+    this.skies = maps.map(({ sky }) => sheet(1, 64, c => { const k = c.createLinearGradient(0, 0, 0, 64); k.addColorStop(0, sky[0]); k.addColorStop(0.36, sky[1]); k.addColorStop(0.5, sky[2]); k.addColorStop(1, sky[2]); c.fillStyle = k; c.fillRect(0, 0, 1, 64); }));
+    const dome = this.dome = new T.Mesh(new T.SphereGeometry(132, 16, 10), new T.MeshBasicMaterial({ map: this.skies[0], side: T.BackSide, fog: false, depthWrite: false })); dome.position.copy(CENTRE); dome.renderOrder = -1; g.add(dome);
     const plank = (w, h, d, x, y, z, c) => ink(new T.BoxGeometry(w, h, d).translate(x, y, z), c), s = BOX * 2, e = BOX - 0.04;
     this.crates = many(merge([plank(s - 0.04, s - 0.04, s - 0.04, 0, 0, 0, '#8d673c'), ...[-1, 1].flatMap(a => [-1, 1].flatMap(b => [plank(s, 0.09, 0.09, 0, a * e, b * e, '#b0865a'), plank(0.09, s, 0.09, a * e, 0, b * e, '#a67c4c'), plank(0.09, 0.09, s, a * e, b * e, 0, '#b0865a')])), ...[-1, 1].map(a => plank(0.1, s * 1.15, 0.02, 0, 0, a * (BOX - 0.01), '#c9a24a').rotateZ(0.75))]), INK, RULES.crates);
     const strings = Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2, from = V(Math.sin(a) * 0.3, BOX, Math.cos(a) * 0.3), to = V(Math.sin(a) * 1.2, 1.9, Math.cos(a) * 1.2), d = to.clone().sub(from); return ink(new T.CylinderGeometry(0.008, 0.008, d.length(), 3).applyQuaternion(Q().setFromUnitVectors(UP, d.clone().normalize())).translate(...from.lerp(to, 0.5).toArray()), '#e9e4d4'); });
     const cloth = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide, fog: false }); this.chutes = many(merge([...Array.from({ length: 8 }, (_, i) => ink(new T.SphereGeometry(1.25, 1, 4, i * Math.PI / 4, Math.PI / 4, 0, Math.PI / 2).scale(1, 0.7, 1).translate(0, 1.88, 0), i % 2 ? '#f1ead9' : '#e8523f')), ...strings]), cloth, RULES.crates);
     this.loose = new Map([[LOOSE_MENU, [many(merge([-1, 0, 1].map(y => box(0.44, 0.13, 0.03, 'wood').geometry.scale(0.44, 0.13, 0.03).translate(0, y * 0.135, 0))), LOOKS.wood, 32), many(merge([0, Math.PI].map(a => model.title.clone().translate(0, 0.135, 0.016).rotateY(a))), model.ink, 32)]], ...model.bars.map((geo, i) => [i, [many(geo, model.ink, 32)]])]);
-    this.sign = this.sprite(); this.sign.visible = false; this.sign.position.copy(CENTRE).y += WALL.tall + 1.6;
+    this.sign = this.sprite(); this.sign.visible = false;
   }
   draw(dt, t) {
     const { s, P } = this, put = (o, p, q, k) => { if (o.count < o.instanceMatrix.count) o.setMatrixAt(o.count++, m4.compose(p, q, k)); }, q = Q(), all = [this.crates, this.chutes, ...[...this.loose.values()].flat()]; for (const o of all) o.count = 0;

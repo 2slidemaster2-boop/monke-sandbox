@@ -52,8 +52,8 @@ import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=3';
 import { Computer, isColour } from './computer.js?v=1';
 import { Buddy, readClaim, owner } from './buddy.js?v=15';
 import { Howler, openness } from './howler.js?v=15'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
-import { Catch } from './catch.js?v=2';
-import { Tag } from './tag.js?v=1';
+import { Catch } from './catch.js?v=3';
+import { Tag } from './tag.js?v=2';
 import { directRoom } from './room.js?v=1';
 
 const $ = i => document.getElementById(i), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
@@ -280,7 +280,7 @@ const NAILS = merge([[-0.21, 0.16, 0.004, 0], [-0.2, -0.01, 0.04, 0.7], [-0.2, -
 const OLD = new T.MeshLambertMaterial({ map: TEX.wood, color: new T.Color(0.8, 1.05, 1.6) }); // greyer than fresh wood
 const looks = new ModLooks({ scene: sc, me, P, hands, plank: PLANK, wood: OLD, nails: NAILS, thud, buzz });
 let made = 0; const held = [false, false], NAMES = { fly: 'Flaps', 'sticky-walls': 'Sticky walls', platforms: 'Platforms' };
-const fuelText = () => tag.text || Object.keys(NAMES).filter(m => kit().on.has(m) && P.fuel[m] < TUNE.fuel[m]).map(m => `${NAMES[m]} ${Math.ceil(P.fuel[m])}${m === 'sticky-walls' ? 's' : ''}`).join('   '); // what is left, and nothing while all of it is
+const fuelText = () => tag.text || [game.text, ...Object.keys(NAMES).filter(m => kit().on.has(m) && P.fuel[m] < TUNE.fuel[m]).map(m => `${NAMES[m]} ${Math.ceil(P.fuel[m])}${m === 'sticky-walls' ? 's' : ''}`)].filter(Boolean).join('   '); // what is left, and nothing while all of it is
 function powers(holds, under) { // what the mods do, just before the player moves
   const on = m => playing && kit().on.has(m); P.reach = looks.armed ? 1.8 : 1; P.sticky = on('sticky-walls'); P.winged = on('fly');
   holds.forEach((hold, i) => {
