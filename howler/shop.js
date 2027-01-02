@@ -3,7 +3,7 @@
 import { Vector3, Quaternion, Euler } from '../cubes/three.module.min.js';
 import { World, box } from './loco.js?v=9';
 import { shapes, bands } from './forest.js?v=9';
-import design from './shop-design.js?v=1';
+import design from './shop-design.js?v=2';
 
 const V = (x, y, z) => new Vector3(x, y, z), FACE = 6.7; // the cliff's front is at z = 6.7, the doorway is around x = 6.5
 const cliff = shapes.filter(s => s.look === 'cliff')[18]; // ahead of the start and a little left, with nothing growing in front
@@ -11,6 +11,15 @@ export const TURN = cliff.q.clone().multiply(new Quaternion(0, 1, 0, 0));
 export const PLACE = V(-6.5, 0, cliff.half.z - FACE).applyQuaternion(TURN).add(cliff.p).setY(0);
 const toShop = p => p.clone().sub(PLACE).applyQuaternion(TURN.clone().invert());
 
+// the user's notes to the builder, written in the design. What they ask for is built below and in shop-look.js, so the notes themselves are not
+const NOTES = ['too lazy to do the walls,but what i want', 'is like windows showing outer-space', 'Hand reaching up with trophy', 'with the low-poly face'];
+
+// a wall of the trophy room seen from inside, its middle at x, z: n openings, each with a pane that shows space. TOP: this room is higher than the others, for the statue
+const TOP = 5.25, SILL = 0.8, HEAD = 4.3, glazed = (x, z, long, turn, n, wide) => {
+  const a = turn * Math.PI / 180, put = (kind, u, y, w, h, d, skin) => [kind, x + Math.cos(a) * u, y, z - Math.sin(a) * u, w, h, d, turn, 0, 0, skin], post = (long - n * wide) / (n + 1), step = post + wide;
+  return [put('wall', 0, 0, long, SILL, 0.4, 'wood'), put('wall', 0, HEAD, long, TOP - HEAD, 0.4, 'wood'), ...Array.from({ length: n + 1 }, (_, i) => put('wall', -long / 2 + post / 2 + i * step, SILL, post, HEAD - SILL, 0.4, 'wood')),
+    ...Array.from({ length: n }, (_, i) => -long / 2 + post + wide / 2 + i * step).flatMap(u => [put('space', u, SILL, wide, HEAD - SILL, 0.06), put('beam', u, SILL, 0.1, HEAD - SILL, 0.16, 'wood')])];
+};
 // what the design needs to be a closed cave, in the same form as its pieces
 const EXTRA = [
   ['floor', 6.125, 2.75, 3.5, 4.25, 0.5, 6, 0, 0, 0, 'stone'], ['floor', -0.125, 2.75, 0.125, 8.25, 0.5, 6.75, 0, 0, 0, 'stone'], ['floor', 2.125, 2.75, -7.875, 12.75, 0.5, 9.25, 0, 0, 0, 'stone'], // roof
@@ -18,33 +27,42 @@ const EXTRA = [
   ['wall', -3.75, 0, -11.375, 1.75, 2.75, 0.5, 90, 0, 0, 'stone'], // the open end of the stairs
   ...[0, 1, 2, 3, 4, 5].map(i => ['wall', 5.08, 0.02 + i * 0.455, -11.125, 1.3, 0.38, 0.06, 90, 0, i % 2 ? 1 : -1, 'wood']), // the stairs are boarded up: take these away to open the 2nd floor
   ['wall', 5.15, 1.15, -11.125, 2.5, 0.22, 0.06, 90, 0, 62, 'wood'],
-  ...[[-2.25, 90, [-2, -1, 0, 1]], [2.75, -90, [-2.5, -1.25, 0]]].flatMap(([x, turn, spots]) => spots.flatMap(z => [['head', x, 1, z, 0.34, 0.62, 0.34, turn, 0, 0], ['button', x + 0.465 * Math.sign(turn), 0.66, z, 0.62, 0.2, 0.1, turn, 0, 0]])), // one for each of HATS in hats.js
+  // the trophy room and the corridor to it: roofs, ground under the floors, walls with windows, a plain wall towards the other rooms, and what is above the way in
+  ['floor', -8.7, TOP, -2.85, 9.4, 0.5, 16, 0, 0, 0, 'wood'], ['floor', -1.55, 2.75, 5.25, 5.7, 0.5, 3.5, 0, 0, 0, 'wood'], ['floor', -6.15, 2.75, 5.95, 3.5, 0.5, 2.1, 0, 0, 0, 'wood'],
+  ['floor', -8.7, -0.52, -2.85, 9.4, 0.5, 16, 0, 0, 0, 'stone'], ['floor', -3.3, -0.52, 5.25, 9.2, 0.5, 3.5, 0, 0, 0, 'stone'],
+  ...glazed(-13.2, -2.85, 16, 90, 4, 3), ...glazed(-8.7, -10.85, 8.6, 0, 2, 3), ...glazed(-10.2, 4.95, 5.6, 180, 1, 3.6),
+  ['wall', -4.2, 0, -3.05, 15.6, TOP, 0.4, 90, 0, 0, 'wood'], ['wall', -5.9, 2.75, 4.95, 3, TOP - 2.75, 0.4, 0, 0, 0, 'wood'], ['wall', -4.65, 0, 2.125, 2.55, 2.75, 0.5, 90, 0, 0, 'wood'], // the last one holds the mirror
+  ...[-10.35, -7.95].map(x => ['beam', x, 1.8, 1.4, 0.03, TOP - 1.8, 0.03, 0, 0, 0, 'plain', '#2a2f31']), // the lanterns hang
+  ...[[-11.45, 90, [-6.9, -4.8, -2.7]], [-8.75, 0, [-9.25]], [-5.85, -90, [-6.9, -4.8, -2.7]]].flatMap(([x, turn, spots]) => spots.flatMap(z => { // one for each of HATS in hats.js, on the ring of counters, all looking at the statue
+    const a = turn * Math.PI / 180; return [['head', x, 1, z, 0.34, 0.62, 0.34, turn, 0, 0], ['button', x + Math.sin(a) * 0.465, 0.66, z + Math.cos(a) * 0.465, 0.62, 0.2, 0.1, turn, 0, 0]]; })),
   ['button', 2.35, 0.95, -8.91, 0.62, 0.2, 0.1, 0, 0, 0], // for the mod menu on the first stump, low enough for short arms on the floor
   ...[-4.25, -5.25, -6.25, -7.25].map(z => ['button', -2.16, 0.42, z, 0.62, 0.2, 0.1, 90, 0, 0]), // one for each of MODS in hats.js, whose bars float above the stands. In front of the ledge, or hands would catch on it
   ...[-8.25].map(z => ['mod', -2.75, 0.75, z, 0.3, 0.3, 0.3, 0, 0, 0]), // placeholders for mods
 ];
-export const pieces = [...design.pieces, ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin]) => ({
-  kind, skin, size: V(w, h, d), p: V(x, y + h / 2, z), q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
-  porch: z > 0.5 && x > 0, // can be seen from the forest
+export const pieces = [...design.pieces.filter(p => !(p[0] === 'text' && NOTES.includes(p[11]))), ...EXTRA].map(([kind, x, y, z, w, h, d, turn, lean, side, skin, more]) => ({
+  kind, skin, more, // more: a block's or a statue's colour, or the words of a text
+  size: V(w, h, d), p: V(x, (kind === 'player' ? 0.8 : y) + h / 2, z), // the statue was drawn floating above its stump
+  q: new Quaternion().setFromEuler(new Euler(...[lean, turn, side].map(a => a * Math.PI / 180), 'YXZ')),
+  porch: z > 0.5 && x > 2, // can be seen from the forest
 }));
 const solid = (p, half, q = new Quaternion()) => box(p.clone().applyQuaternion(TURN).add(PLACE), half, TURN.clone().multiply(q));
-const solids = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'head' ? V(0.9, 1, 0.9) : V(1, 1, 1)), q)); // 0.9: round ones
+const solids = pieces.map(({ kind, size, p, q }) => solid(p, size.clone().multiplyScalar(0.5).multiply(kind === 'stump' || kind === 'head' ? V(0.9, 1, 0.9) : kind === 'player' ? V(0.45, 0.95, 0.55) : V(1, 1, 1)), q)); // 0.9: round ones, and a statue is mostly air
 export const buttons = solids.filter((s, i) => pieces[i].kind === 'button'), shop = solids.filter(s => !buttons.includes(s)); // hands go through buttons, or a slap would throw you across the room
 
 // the cliff with a doorway in it: left, right and above. Only its front stays, the wood room is right behind
 const THIN = 1.45, wide = cliff.half.x, top = cliff.p.y + cliff.half.y, low = cliff.p.y - cliff.half.y, part = (x, X, y, Y) => Object.assign(solid(V((x + X) / 2, (y + Y) / 2, FACE - THIN), V((X - x) / 2, (Y - y) / 2, THIN)), { look: 'cliff' });
-const DOOR = 5.2, next = shapes.filter(s => s.look === 'cliff')[19], front = [part(6.5 - wide, 5.05, low, DOOR), part(7.95, 6.5 + wide, low, DOOR), part(5.05, 7.95, 2.9, DOOR)]; // upright up to here, over the sign
-// its neighbour reaches into that room too, so only its front stays there as well
-const cut = (y, Y) => Object.assign(box(V(0, 0, THIN - next.half.z).applyQuaternion(next.q).add(next.p).setY((y + Y) / 2), V(next.half.x, (Y - y) / 2, THIN), next.q), { look: 'cliff' }), peak = next.p.y + next.half.y;
-const walls = [...shapes.filter(s => s.look === 'cliff' && s !== cliff && s !== next).flatMap(s => bands(s)), ...bands(part(6.5 - wide, 6.5 + wide, DOOR, top), DOOR, 1), ...bands(cut(DOOR, peak), DOOR)];
-shapes.splice(0, Infinity, ...shapes.filter(s => s.look !== 'cliff'), ...front, cut(low, DOOR), ...walls);
-export const HOLE = [[-4.25, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5]].map(([x, z]) => V(x, 0, z).applyQuaternion(TURN).add(PLACE)); // no lawn here, it would show through the floors
+const DOOR = 5.2, [next, far] = shapes.filter(s => s.look === 'cliff').slice(19, 21), front = [part(6.5 - wide, 5.05, low, DOOR), part(7.95, 6.5 + wide, low, DOOR), part(5.05, 7.95, 2.9, DOOR)]; // upright up to here, over the sign
+// the next two reach into the rooms too, so only their fronts stay as well: behind the first one there is just the corridor's wall
+const slice = (c, y, Y, thin) => Object.assign(box(V(0, 0, thin - c.half.z).applyQuaternion(c.q).add(c.p).setY((y + Y) / 2), V(c.half.x, (Y - y) / 2, thin), c.q), { look: 'cliff' }), top2 = c => c.p.y + c.half.y, base = c => c.p.y - c.half.y;
+const walls = [...shapes.filter(s => s.look === 'cliff' && ![cliff, next, far].includes(s)).flatMap(s => bands(s)), ...bands(part(6.5 - wide, 6.5 + wide, DOOR, top), DOOR, 1), ...bands(slice(next, DOOR, top2(next), THIN), DOOR), ...bands(slice(far, base(far), top2(far), 0.3))];
+shapes.splice(0, Infinity, ...shapes.filter(s => s.look !== 'cliff'), ...front, slice(next, low, DOOR, 0.3), ...walls);
+export const HOLE = [[-7.65, 6.7], [1, 6.7], [1, 6.6], [8.25, 6.6], [8.25, -12.5], [-4.25, -12.5], [-4.25, -10.9], [-13.3, -10.9], [-13.3, 5.05], [-7.65, 5.05]].map(([x, z]) => V(x, 0, z).applyQuaternion(TURN).add(PLACE)); // no lawn here, it would show through the floors
 
-/* Where somebody is. shop: far enough in that only the shop can be touched, and its rooms can come into view.
+/* Where somebody is. trophy: in the trophy room or the corridor to it. shop: far enough in that only the shop can be touched, and its rooms can come into view.
    forest: the way out can still come into view. Both are true at the corner, so neither ever pops in. */
 export function where(p) {
-  const { x, y, z } = toShop(p), inside = x > -4.25 && x < 8.5 && y > -1 && y < 3 && z > -12.5 && z < 5.6;
-  return { shop: inside, forest: !inside || x > 4.2 && z > 0.5 };
+  const { x, y, z } = toShop(p), trophy = y > -1 && (x > -13.3 && x < -4.3 && y < 5.5 && z > -10.9 && z < 5 || x > -7.7 && x < 1.1 && y < 3 && z > 3.3 && z < 6.8), inside = trophy || x > -4.25 && x < 8.5 && y > -1 && y < 3 && z > -12.5 && z < 5.6;
+  return { trophy, shop: inside, forest: !inside || x > 4.2 && z > 0.5 };
 }
 export class Land extends World {
   constructor(pit) { super(shapes, pit); this.all = [...shapes, ...shop]; }

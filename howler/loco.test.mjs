@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { Vector3, Quaternion, Camera, Scene, BoxGeometry, MeshBasicMaterial } from '../cubes/three.module.min.js';
 import { World, Player, Flaps, TUNE, ball, capsule, box, distance } from './loco.js?v=9';
 import { shapes, branches, bark, ground, DESIGN, PIT, SPAWN, bands } from './forest.js?v=9';
-import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=11'; // also cuts the doorway into the cliff
+import { Land, shop, where, buttons, PLACE, TURN } from './shop.js?v=12'; // also cuts the doorway into the cliff
 import { Parts, Bits, Planks, readPlanks, sayPlanks } from './fx.js?v=2';
-import { parse, Orders, Line } from './buddy.js?v=12';
+import { parse, Orders, Line } from './buddy.js?v=13';
 import { advance, MARKS, PLANKS } from './menu.js?v=9';
-import { behind } from './mirror.js?v=1';
+import { behind } from './mirror.js?v=2';
 import { sentences } from './voice.js?v=1';
 import { tidy } from './ears.js?v=1';
 import { HATS, GOODS, MENU, MODS, price, LINES, Wallet, isHat, slapped } from './hats.js?v=5';
@@ -241,12 +241,12 @@ const inShop = (x, y, z) => V(x, y, z).applyQuaternion(TURN).add(PLACE), local =
 while (todo.length) {
   const [i, j, k] = todo.pop(), key = i + ',' + j + ',' + k; if (seen.has(key) || j < 1 || k > 66) continue; // 6.6: back in the doorway
   const at = inShop(i * STEP, j * STEP, k * STEP); if (shop.some(s => s.p.distanceToSquared(at) < (s.reach + 0.14) ** 2 && distance(s, at, n) < 0.14)) continue;
-  seen.add(key); assert.ok(i > -40 && i < 80 && j < 28 && k > -120, 'way out of the shop at ' + key); assert.ok(k > -104 || i > 50, 'past the boards at ' + key); if (!(seen.size % 20)) assert.ok(forest.every(s => distance(s, at, n) > 0), 'forest pokes into the shop at ' + key);
+  seen.add(key); assert.ok(i > -40 ? i < 80 && j < 28 && k > -120 : i > -132 && j < 53 && k > -108 && k < 66, 'way out of the shop at ' + key); assert.ok(k > -104 || i > 50 || i < -40, 'past the boards at ' + key); if (k < 50 || i < 10) assert.ok(where(at).shop, 'not known as the shop ' + key); if (!(seen.size % 20)) assert.ok(forest.every(s => distance(s, at, n) > 0), 'forest pokes into the shop at ' + key);
   todo.push([i + 1, j, k], [i - 1, j, k], [i, j + 1, k], [i, j - 1, k], [i, j, k + 1], [i, j, k - 1]);
 }
-for (const [what, key] of Object.entries({ corridor: '65,5,40', corner: '60,5,20', 'wood room': '0,5,0', 'metal room': '10,5,-70', 'hidden nook': '60,5,-112' })) assert.ok(seen.has(key), 'cannot reach the ' + what);
-// a whole player, pulled along by the hands: in through the doorway, round the corner, through both rooms, and out again
-const TOUR = [[6.5, 4], [6.4, 2.1], [3, 2], [0, 1], [0, -5], [5, -6.5]], start = inShop(6.5, 0.5, 9); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(start); run(p, 30);
+for (const [what, key] of Object.entries({ corridor: '65,5,40', corner: '60,5,20', 'wood room': '0,5,0', 'metal room': '10,5,-70', 'hidden nook': '60,5,-112', 'second corridor': '-30,5,56', 'trophy room': '-88,5,0', 'behind the counters': '-125,5,-50' })) assert.ok(seen.has(key), 'cannot reach the ' + what);
+// a whole player, pulled along by the hands: in through the doorway, round the corner, through every room, round the statue, and out again
+const TOUR = [[6.5, 4], [6.4, 2.1], [3, 2], [0, 1], [0, -5], [5, -6.5], [0, -5], [0, 1], [-0.1, 2.8], [-0.1, 5.5], [-5.9, 5.6], [-6.3, 3.6], [-8.7, 2], [-8.7, -1], [-10.3, -4], [-8.7, -7.5]], start = inShop(6.5, 0.5, 9); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(start); run(p, 30);
 for (const [x, z] of [...TOUR, ...TOUR.slice(0, -1).reverse(), [6.5, 9]]) {
   const goal = inShop(x, 0, z); let pulls = 0;
   for (; Math.hypot(goal.x - p.head.x, goal.z - p.head.z) > 0.4; pulls++) {
@@ -280,7 +280,7 @@ assert.ok(new Wallet('{"owned":["long-arms"],"arms":true}').on.has('long-arms'),
 assert.equal(slapped([-1, -1], 1, [0.04, 0.01, 0.06]), 1, 'the nearest of two close buttons');
 // with a real hand: resting on a button never buys, a second slap does. Every button can be reached from the floor
 buttons.forEach((b, i) => {
-  const what = GOODS[i], at = local(b.p), side = what === MENU ? 0 : -Math.sign(at.x); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(at.x + side * 0.75, 0.5, at.z + (side ? 0 : 0.75))); const to = b.p.clone().sub(p.head); p.spawn(p.head.clone(), Math.atan2(-to.x, -to.z)); w = new Wallet(null); let t = 0; if (MODS.includes(what)) w.owned.add(MENU); const had = w.owned.size;
+  const what = GOODS[i], at = local(b.p), out = V(0, 0, 0.75).applyQuaternion(b.q); p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(at.x, 0.5, at.z).add(out)); const to = b.p.clone().sub(p.head); p.spawn(p.head.clone(), Math.atan2(-to.x, -to.z)); w = new Wallet(null); let t = 0; if (MODS.includes(what)) w.owned.add(MENU); const had = w.owned.size;
   const go = (k, slap) => run(p, k, () => { p.handL[1].lerp(slap ? b.p.clone().sub(p.pos).applyQuaternion(p.q.clone().invert()) : V(0.25, 0.8, 0), 0.3); w.touch(1, buttons.map(o => distance(o, p.hands[1], n)), t += dt); });
   go(40); assert.equal(w.says(what, t), 'price'); go(200, true); assert.equal(w.says(what, t), 'are-you-sure', 'slap ' + i); assert.equal(w.owned.size, had, 'resting bought it'); go(30); go(30, true); assert.ok(w.owned.has(what) && w.owned.size === had + 1 && w.worn === -1, 'second slap ' + i);
 });
@@ -336,15 +336,15 @@ console.log({ out, over }); assert.ok(out < 51 && over > 20, `left the map: ${ou
   for (let n = 0; n < 500; n++) all.hear(friend, [{ ...back, n: 100 + n }]); assert.ok(all.list.length <= 8, 'a few at a time ' + all.list.length); }
 // flailing inside never goes through a wall
 let shopHead = 1, shopHand = 1, visits = 0;
-for (let round = 0; round < 40; round++) {
-  p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(...[[6.5, 1, 4], [0, 1.5, 0], [0, 1.5, -5], [6, 1, -11.1]][round % 4])); const to = [V(), V()];
+for (let round = 0; round < 42; round++) {
+  p = new Player(world); p.headL.set(0, 1, 0); rest(p); p.spawn(inShop(...[[6.5, 1, 4], [0, 1.5, 0], [0, 1.5, -5], [6, 1, -11.1], [-8.7, 2, 0.5], [-3, 1, 5.6], [-12.4, 1, -5]][round % 7])); const to = [V(), V()];
   run(p, 500, (k, i) => {
     if (round % 8 > 3 && i % 90 === 0) p.reach = p.reach > 1 ? 1 : 1.8; // long arms too, switched in the middle of it
     mess(round, i);
     if (i % 9 === 0) to.forEach(t => t.copy(dir()).multiplyScalar(rnd(0.2, 1.6)).add(p.headL)); p.handL.forEach((h, j) => h.lerp(to[j], 0.3)); if (i % 40 === 0) p.vel.add(dir().multiplyScalar(25));
     if (!i || !where(p.lastHead).shop) return; visits++; for (const s of shop) { shopHead = Math.min(shopHead, distance(s, p.lastHead, n)); p.hands.forEach(h => { shopHand = Math.min(shopHand, distance(s, h, n)); }); }
   });
-  const at = local(p.head); if (round % 4) assert.ok(where(p.head).shop || at.z > 5 && at.y < 20, 'left the shop ' + at.toArray());
+  const at = local(p.head); if (round % 7) assert.ok(where(p.head).shop || at.z > 5 && at.y < 20, 'left the shop ' + at.toArray());
 }
 console.log({ shopSpots: seen.size, visits, shopHead, shopHand }); assert.ok(shopHead > 0.05 && shopHand > 0, 'tunnelled in the shop');
 // a WebXR orientation is not a three Quaternion: multiplying by it gives NaN, which hid the whole avatar in VR

@@ -44,12 +44,12 @@ a{color:#e8b13f}
 import * as T from '../cubes/three.module.min.js';
 import { Player, World, Flaps, TUNE, distance } from './loco.js?v=9';
 import { shapes, leaves, branches, tufts, weeds, PIT, SPAWN, EDGE } from './forest.js?v=9';
-import { Land, where, buttons, HOLE } from './shop.js?v=11'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
-import { drawShop } from './shop-look.js?v=13';
+import { Land, where, buttons, HOLE } from './shop.js?v=12'; // before the forest is drawn: it cuts the doorway. Same v as in shop-look.js, or it would cut twice
+import { drawShop } from './shop-look.js?v=14';
 import { Wallet, isHat, MENU, MODS, slapped, INK, ink, merge } from './hats.js?v=5';
 import { ModMenu, PLANKS } from './menu.js?v=9';
 import { ModLooks, readPlanks, sayPlanks } from './fx.js?v=2';
-import { Buddy } from './buddy.js?v=12';
+import { Buddy } from './buddy.js?v=13';
 import { Howler, openness } from './howler.js?v=12'; // bump v when a file changes, here and in every other file that loads it, or headsets keep the old copy
 import { directRoom } from './room.js';
 
@@ -422,7 +422,7 @@ function frame(dt, fr) {
   const left = fuelText(); if ($('fuel').textContent !== left) { $('fuel').textContent = left; $('fuel').hidden = !left; if (left) label(fuelTag, left, 0.035); }
   note.visible = VR.on && sayT > 0; micTag.visible = VR.on; fuelTag.visible = VR.on && !!left;
   if (VR.on) { note.position.set(0, -0.15, -1.2).applyQuaternion(HQ).add(HD); micTag.position.copy(hands[0].p).y += 0.11; fuelTag.position.copy(hands[1].p).y += 0.11; }
-  if (at.shop) shop.mirror.draw(ren, sc, rig, ren.xr.isPresenting ? ren.xr.getCamera().cameras : [view], on => { me.firstPerson(!on && (VR.on || started && !third)); note.visible = !on && VR.on && sayT > 0; micTag.visible = !on && VR.on; fuelTag.visible = !on && VR.on && !!left; }); // with a head on
+  if (at.shop) shop.mirror.draw(at.trophy, ren, sc, rig, ren.xr.isPresenting ? ren.xr.getCamera().cameras : [view], on => { me.firstPerson(!on && (VR.on || started && !third)); note.visible = !on && VR.on && sayT > 0; micTag.visible = !on && VR.on; fuelTag.visible = !on && VR.on && !!left; }); // with a head on
   ren.render(sc, view);
 }
 ren.compile(sc, view); // or the first look into the shop would stutter

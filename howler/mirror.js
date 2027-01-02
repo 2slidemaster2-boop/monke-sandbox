@@ -20,7 +20,7 @@ export class Mirror {
     const { glass, cam, w, h } = this, todo = []; this.cams = cams; rig.updateMatrixWorld(); glass.updateWorldMatrix(true, false); const box = glass.geometry.boundingBox.clone().applyMatrix4(glass.matrixWorld);
     cams.forEach((c, i) => {
       const at = rig.matrixWorld.clone().multiply(c.matrix), eye = new T.Vector3().setFromMatrixPosition(at).applyMatrix4(M.copy(glass.matrixWorld).invert());
-      if (eye.z > 0.02 && !(eye.z < 4 && Math.abs(eye.x) > 3.7) && F.setFromProjectionMatrix(M.copy(at).invert().premultiply(c.projectionMatrix)).intersectsBox(box)) todo.push([this.pics[i], eye]); // the corridor is next to it, behind a wall
+      if (eye.z > 0.02 && F.setFromProjectionMatrix(M.copy(at).invert().premultiply(c.projectionMatrix)).intersectsBox(box)) todo.push([this.pics[i], eye]);
     });
     if (!todo.length) return 0;
     const old = ren.getRenderTarget(), xr = ren.xr.enabled; ren.xr.enabled = false; glass.visible = false; dress(true);

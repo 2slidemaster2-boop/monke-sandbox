@@ -1,12 +1,12 @@
 /* Draws the shop: one mesh per texture, so the whole place costs a dozen draw calls. */
 import * as T from '../cubes/three.module.min.js';
 import { LOOKS, box } from './textures.js';
-import { pieces, PLACE, TURN } from './shop.js?v=11';
+import { pieces, PLACE, TURN } from './shop.js?v=12';
 import { HATS, GOODS, MODS, LINES, price, INK, ink, merge } from './hats.js?v=5';
 import { TUNE } from './loco.js?v=9';
 import { PLANKS, TALL, THICK } from './menu.js?v=9';
-import { Mirror } from './mirror.js?v=1';
-import { headShape } from './howler.js?v=12';
+import { Mirror } from './mirror.js?v=2';
+import { Howler, headShape } from './howler.js?v=12';
 
 const at = (geo, [w, h, d], [x, y, z] = [0, 0, 0]) => geo.clone().scale(w, h, d).translate(x, y, z);
 const CUBE = new T.BoxGeometry(1, 1, 1), ROUND = new T.CylinderGeometry(0.43, 0.5, 1, 10);
@@ -19,10 +19,53 @@ const PARTS = {
   sign: [[CUBE, '#2a2f31', [1, 1, 0.9], [0, 0, -0.05]]],
   head: [[ROUND, '#3a4145', [0.8, 0.05, 0.8], [0, -0.475, 0]], [ROUND, '#3a4145', [0.24, 0.3, 0.24], [0, -0.32, 0]]],
   button: [[CUBE, '#2a2f31', [1.08, 1.24, 0.9], [0, 0, -0.35]]],
+  text: [[CUBE, '#2a2f31', [1, 1, 0.9], [0, 0, -0.05]]],
   mod: [[CUBE, '#2a2f31', [1, 1, 1]], [CUBE, 0, [1.04, 0.3, 1.04], [0, 0, 0], 1]],
 };
 const BRIGHT = ['#e8523f', '#3f8fe8', '#e8b13f', '#8a5fe0', '#3fb86a'];
 const GLOW = new T.MeshBasicMaterial({ vertexColors: true });
+
+/* ---------- colours on textures, like in designer.html ---------- */
+const DYED = new Map(); // one material for each texture and colour
+function dyed(from, name, colour, only = 'true', mean) { // keeps the light and dark pixels of a material but takes this colour. mean: its middle colour
+  const key = name + colour; if (DYED.has(key)) return DYED.get(key); const look = from.clone(), grey = 'vec3(0.2126, 0.7152, 0.0722)'; DYED.set(key, look);
+  if (!mean) { const { data } = from.map.image.getContext('2d').getImageData(0, 0, 32, 32), sum = [0, 0, 0], c = new T.Color(); let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3]) { c.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, T.SRGBColorSpace).toArray().forEach((v, j) => { sum[j] += v; }); n++; } mean = new T.Color(...sum.map(v => v / n)); }
+  look.onBeforeCompile = s => { from.onBeforeCompile(s); s.uniforms.dye = { value: new T.Color(colour) }; s.uniforms.mean = { value: mean };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 dye, mean;').replace('#include <color_fragment>', `#include <color_fragment>
+      if (${only}) { float k = dot(diffuseColor.rgb, ${grey}) / dot(mean, ${grey}); diffuseColor.rgb = dye * k + max(k - 1.0, 0.0) * 0.06; }`); };
+  look.customProgramCacheKey = () => 'dyed ' + only; return look; // or fur and blocks would share one shader
+}
+// the words of a text piece in chunky pixels, on one line: [material, width, height] on a board this wide and tall. An ordinary font
+function letters(text, w, h) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), font = 'bold 14px system-ui,sans-serif'; g.font = font; c.width = Math.ceil(g.measureText(text).width) + 2; c.height = 17;
+  g.font = font; g.fillStyle = '#f1ead9'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, 9);
+  const map = new T.CanvasTexture(c), k = Math.min(w / c.width, h / 17) * 0.9; map.colorSpace = T.SRGBColorSpace; map.magFilter = map.minFilter = T.NearestFilter; map.generateMipmaps = false; return [new T.MeshBasicMaterial({ map, alphaTest: 0.5 }), c.width * k, 17 * k];
+}
+// a statue of the howler, sitting and facing +z: [material, geometry] filling a 1 m cube, like in designer.html, but one arm is up with a trophy, and its face is plain triangles
+// shortcut: every player piece is this statue, give them poses when a design has a second one
+function statue(colour) {
+  const turn = new T.Quaternion(0, 1, 0, 0), v = new T.Vector3(), down = s => ({ p: new T.Vector3(s * 0.3, 0.07, 0.2), q: turn.clone().multiply(new T.Quaternion().setFromAxisAngle(FRONT, -s * Math.PI / 2)), curl: [0, 0.1, 0.1] });
+  const CUP = new T.Vector3(-0.3, 1.04, 0.14), frozen = hands => {
+    const h = new Howler(new T.Group()); h.pose(new T.Vector3(0, 0.7, 0), turn, hands, 0, 0); h.g.updateMatrixWorld(true);
+    const body = h.skin.geometry.clone(), p = body.attributes.position; for (let i = 0; i < p.count; i++) { h.skin.getVertexPosition(i, v); p.setXYZ(i, v.x, v.y, v.z); } for (const n of ['skinIndex', 'skinWeight']) body.deleteAttribute(n);
+    const face = h.face.geometry.clone().applyMatrix4(h.face.matrixWorld); face.morphAttributes = {}; return { body, face, fur: h.skin.material, tan: new T.Color(h.handColour), box: new T.Box3().setFromBufferAttribute(p).union(new T.Box3().setFromBufferAttribute(face.attributes.position)) };
+  };
+  const { box } = frozen([down(1), down(-1)]), { body, face, fur, tan } = frozen([down(1), { p: CUP, q: turn, curl: [1, 1, 1] }]), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3()); // the design's size is for both hands on the floor
+  const GOLD = '#f2b632', cup = [ink(new T.CylinderGeometry(0.055, 0.065, 0.035, 8).translate(0, -0.075, 0), '#3a2616'), ink(new T.CylinderGeometry(0.018, 0.045, 0.05, 8).translate(0, -0.035, 0), '#c98a1e'), ink(new T.CylinderGeometry(0.016, 0.016, 0.1, 6).translate(0, 0.03, 0), GOLD), ink(new T.CylinderGeometry(0.085, 0.025, 0.11, 8).translate(0, 0.125, 0), GOLD), ink(new T.CylinderGeometry(0.095, 0.095, 0.018, 8).translate(0, 0.185, 0), '#ffd76a'),
+    ...[-1, 1].map(s => ink(new T.TorusGeometry(0.038, 0.011, 4, 7).translate(s * 0.088, 0.14, 0), '#c98a1e')), ink(new T.OctahedronGeometry(0.03).scale(1, 1, 0.5).translate(0, 0.13, 0.07), '#fff3b0')].map(g => g.translate(...CUP));
+  const all = [[dyed(fur, 'fur', colour, 'vTile < 4.5', tan), body], [INK, ink(face, '#c6cacc')], ...cup.map(g => [INK, g])]; for (const [, g] of all) { g.translate(-mid.x, -mid.y, -mid.z).scale(1 / size.x, 1 / size.y, 1 / size.z); g.computeVertexNormals(); } return all;
+}
+// outer space behind the panes: one picture all round, looked up by where you look, so it is as far away as the real one and never moves when you walk
+function space() {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), W = c.width = 2048, H = c.height = 1024, rnd = (a, b) => a + (b - a) * Math.random(), ball = (x, y, r, colours) => { const f = g.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r); colours.forEach((k, i) => f.addColorStop(i / (colours.length - 1), k)); g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  g.fillStyle = '#05060f'; g.fillRect(0, 0, W, H); for (let i = 0; i < 46; i++) { const x = rnd(0.08, 0.92) * W, y = H / 2 + Math.sin(x / 260) * 110 + rnd(-90, 90), r = rnd(60, 190), f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, ['#5a2f9a2e', '#274fa82e', '#9a2f7a24'][i % 3]); f.addColorStop(1, '#0000'); g.fillStyle = f; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  for (let i = 0; i < 2600; i++) { g.fillStyle = ['#ffffff', '#cfe0ff', '#ffe9c4', '#8f9ab8'][i % 4]; const s = i % 40 ? rnd(1, 2.2) : 4; g.fillRect(rnd(0, W), rnd(0, H), s, s); }
+  ball(W * 0.5, H * 0.43, 62, ['#ffd9a0', '#d98a4a', '#5a2a1c']); g.strokeStyle = '#e8c48acc'; g.lineWidth = 7; g.beginPath(); g.ellipse(W * 0.5, H * 0.43, 112, 22, -0.3, -0.35, Math.PI + 0.35); g.stroke(); // a planet with a ring to the west, a blue one to the north, and a moon to the south
+  ball(W * 0.24, H * 0.46, 44, ['#bff0ff', '#3f8fe8', '#10265a']); ball(W * 0.75, H * 0.44, 26, ['#ffffff', '#a9adb5', '#3b3f4a']);
+  const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.minFilter = T.LinearFilter; map.generateMipmaps = false;
+  return new T.ShaderMaterial({ uniforms: { map: { value: map } }, vertexShader: 'varying vec3 way; void main() { way = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform sampler2D map; varying vec3 way; void main() { vec3 d = normalize(way); gl_FragColor = texture2D(map, vec2(.5 + atan(d.z, -d.x) / 6.2831853, .5 + asin(clamp(d.y, -1., 1.)) / 3.1415927)); \n#include <colorspace_fragment>\n }' }); // the seam is to the east, where there is no window
+}
 
 // every word is a picture from signs/, all on one texture
 const DARK = '#17201c', LIST = '#26332d', WORDS = { // name: [letters, behind them, picture if it is not the name]
@@ -47,14 +90,18 @@ async function words() {
 }
 
 export async function drawShop(wallet) {
-  const porch = new T.Group(), rooms = new T.Group(), lean = pieces.find(o => o.kind === 'sign').q, { ink: text, write, plain, number } = await words(), m = new T.Matrix4(), skull = ink(headShape(), '#c6cacc'); let sign, n = 0, hat = 0;
+  const porch = new T.Group(), rooms = new T.Group(), lean = pieces.find(o => o.kind === 'sign').q, { ink: text, write, plain, number } = await words(), m = new T.Matrix4(), skull = ink(headShape(), '#c6cacc'), SPACE = space(); let sign, n = 0, hat = 0;
   for (const g of [porch, rooms]) {
     g.position.copy(PLACE).y += 0.005; g.quaternion.copy(TURN); // a hair above the grass
     const lots = new Map(), put = (mat, geo) => { lots.has(mat) || lots.set(mat, []); lots.get(mat).push(geo); };
     pieces.forEach((o, i) => {
       if (o.porch !== (g === porch)) return;
-      const size = o.size.clone().addScalar(i * 3e-4); m.compose(o.p, o.q, size); // each piece a hair bigger than the one before, or overlapping ones flicker
-      if (o.skin) return put(LOOKS[o.skin], box(...o.size, o.skin).geometry.applyMatrix4(m));
+      const size = o.size.clone().addScalar(i * 2e-4); m.compose(o.p, o.q, size); // each piece a hair bigger than the one before, or overlapping ones flicker
+      if (o.skin === 'plain') return put(INK, ink(CUBE.clone(), o.more || '#ffffff').applyMatrix4(m));
+      if (o.skin) return put(o.more ? dyed(LOOKS[o.skin], o.skin, o.more) : LOOKS[o.skin], box(...o.size, o.skin).geometry.applyMatrix4(m));
+      if (o.kind === 'space') return put(SPACE, new T.PlaneGeometry(1, 1).applyMatrix4(m));
+      if (o.kind === 'player') return statue(o.more || '#b48f58').forEach(([mat, geo]) => put(mat, geo.applyMatrix4(m)));
+      if (o.kind === 'text') { const [mat, w, h] = letters(o.more, o.size.x, o.size.y); put(mat, new T.PlaneGeometry(w, h).translate(0, 0, size.z / 2 + 0.003).applyMatrix4(new T.Matrix4().compose(o.p, o.q, ONE))); }
       const colour = BRIGHT[n++ % 5], geos = PARTS[o.kind].map(([geo, c, s, p, glows]) => [glows ? GLOW : INK, ink(at(geo, s, p), c || colour)]);
       if (o.kind === 'sign') { // hangs from its left end
         const hook = new T.Vector3(-1.05, 0.2, 0); sign = new T.Group(); sign.position.copy(hook).applyQuaternion(o.q).add(o.p); sign.quaternion.copy(o.q); g.add(sign);
@@ -62,9 +109,8 @@ export async function drawShop(wallet) {
       } else for (const [mat, geo] of geos) put(mat, geo.applyMatrix4(m));
       if (o.kind === 'head') { m.compose(o.p, o.q, size.setScalar(1.18)); for (const geo of [skull, HATS[hat++].geo]) put(INK, geo.clone().applyMatrix4(m)); }
     });
-    if (g === rooms) [['cosmetics', 0.2, -3.47, 2.5, -0.5, Math.PI / 2], ['cosmetics', 0.2, 3.47, 2.5, -1.1, -Math.PI / 2],
+    if (g === rooms) [['cosmetics', 0.13, -0.075, 2.65, 2.98, Math.PI], ['cosmetics', 0.45, -8.7, 4.78, -10.62],
       ['mods', 0.3, -3.47, 2.1, -6.25, Math.PI / 2], ['coming-soon', 0.09, -3.47, 1.6, -8.25, Math.PI / 2], ['mod-menus', 0.16, 3.6, 2.625, -8.97]].forEach(w => put(text, write(...w)));
-    if (g === rooms) put(INK, ink(at(CUBE, [5.3, 2.3, 0.06], [0, 1.45, 2.98]), '#2a2f31')); // the frame of the screen
     for (const [mat, list] of lots) g.add(new T.Mesh(merge(list), mat));
   }
   // the one that can be bought: a wooden board of six planks, with its name and five empty places for mods
@@ -79,14 +125,16 @@ export async function drawShop(wallet) {
     if (i) { const z = (i % 2 ? 1 : -1) * THICK / 2, hinge = new T.Group(); hinge.position.set(0, -TALL / 2, z); one.position.set(0, -TALL / 2, -z); hinge.add(one); above.add(hinge); mine.hinges.push(hinge); }
     return one;
   }, null);
-  const pane = pieces.find(o => o.kind === 'mirror'), mirror = new Mirror(pane.size.x * 0.86, pane.size.y * 0.93); mirror.glass.position.set(0, 0, pane.size.z / 2 + 0.006).applyQuaternion(pane.q).add(pane.p); mirror.glass.quaternion.copy(pane.q); rooms.add(mirror.glass);
+  // only the mirror of the room somebody is in gets new pictures, and only that one keeps any
+  const mirrors = pieces.filter(o => o.kind === 'mirror').map(o => { const k = new Mirror(o.size.x * 0.86, o.size.y * 0.93); k.glass.position.set(0, 0, o.size.z / 2 + 0.02).applyQuaternion(o.q).add(o.p); k.glass.quaternion.copy(o.q); rooms.add(k.glass); return k; });
+  const mirror = { draw(trophy, ...how) { const k = mirrors[+trophy], other = mirrors[+!trophy]; if (this.live !== k) { this.live = k; other.pics.forEach(p => p.dispose()); } return k.draw(...how); } };
   // the mods: black bars with their names, in the shop and in their places in the menu, there with their state
   const bars = MODS.map((mod, i) => { const o = new T.Mesh(merge([plain(new T.BoxGeometry(0.74, 0.11, 0.11), 'bar-' + mod), ...[0, Math.PI].map(a => write('bar-' + mod, 0.056, 0, 0, 0.057).rotateY(a))]), text); o.position.set(-2.75, 1.15, -4.25 - i); rooms.add(o); return o; });
   mine.empty = designs[1]; mine.places = MODS.map(mod => ['off', 'on'].map(state => merge([plain(new T.BoxGeometry(0.44, 0.08, 0.03), 'bar-' + mod), write('bar-' + mod, mod.length > 10 ? 0.026 : 0.034, -0.215, 0, 0.0165, 0, 1), plain(new T.BoxGeometry(0.11, 0.058, 0.012).translate(0.155, 0, 0.0165), state), write(state, 0.03, 0.155, 0, 0.024)])));
   // what is left of a mod, along the bottom of its bar: one piece for each second or platform, made of ten bits, so the menu can just draw fewer
   mine.gauges = MODS.map((mod, i) => { const units = TUNE.fuel[mod]; if (!units) return null; const wide = 0.3 / units, g = new T.Mesh(merge(Array.from({ length: units * 10 }, (_, k) => plain(new T.PlaneGeometry(wide * 0.09, 0.009).translate(-0.215 + wide * (Math.floor(k / 10) + 0.05 + (k % 10) * 0.09), -0.031, 0.0165), 'on'))), text); mine.designs[i + 1].add(g); return g; });
   // mod menus on show above the stumps: a board with a coloured edge and rows of buttons, the same on both sides
-  const menus = pieces.filter(o => o.kind === 'stump').map((o, i) => {
+  const menus = pieces.filter(o => o.kind === 'stump' && o.p.y > 1).map((o, i) => {
     if (!i) { wood.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(wood); return wood; }
     const row = (y, w, c, h = 0.045) => ink(at(CUBE, [w, h, 0.05], [0, y, 0]), c), menu = new T.Mesh(merge([ink(at(CUBE, [0.44, 0.56, 0.03]), BRIGHT[i]), ink(at(CUBE, [0.4, 0.52, 0.04]), '#17201c'), row(0.2, 0.34, BRIGHT[i], 0.07), ...[0.09, 0.01, -0.07, -0.15].map((y, j) => row(y, 0.32, j === i ? '#39ff14' : '#5b6b66')), row(-0.22, 0.14, '#e8523f', 0.03)]), GLOW);
     menu.position.copy(o.p).y += o.size.y / 2 + 0.36; rooms.add(menu); return menu;
@@ -96,9 +144,9 @@ export async function drawShop(wallet) {
   function refresh(t) {
     const says = GOODS.map(i => wallet.says(i, t)), now = wallet.coins + says.join(); if (now === shown) return; shown = now;
     const sheet = (w, h, y, z, name) => plain(new T.PlaneGeometry(w, h).translate(0, y, z), name);
-    const screen = [sheet(5.1, 2.1, 0, 0, 'balance'), write('howl-coins', 0.15, -2.45, 0.88, 0.004, 0, 1), ...number('balance', wallet.coins, 0.11, 2.42, 0.88, 0.004, 1), sheet(4.9, 1.66, -0.12, 0.004, 'plus'),
-      ...wallet.log.flatMap(([what, coins], i) => { const y = 0.71 - (i + 0.5) * 1.66 / LINES; return [write(what === 'start' ? 'starting-coins' : HATS[what] ? HATS[what].name : what, 0.1, -2.35, y, 0.008, 0, 1), ...number(coins < 0 ? 'minus' : 'plus', (coins < 0 ? '' : '+') + coins, 0.1, 2.35, y, 0.008, 1)]; })];
-    for (const o of screen) o.rotateY(Math.PI).translate(0, 1.45, 2.945);
+    const screen = [sheet(3.1, 1.8, 0, 0, 'balance'), write('howl-coins', 0.13, -1.47, 0.76, 0.004, 0, 1), ...number('balance', wallet.coins, 0.11, 1.46, 0.76, 0.004, 1), sheet(2.98, 1.46, -0.13, 0.004, 'plus'),
+      ...wallet.log.flatMap(([what, coins], i) => { const y = 0.6 - (i + 0.5) * 1.46 / LINES; return [write(what === 'start' ? 'starting-coins' : HATS[what] ? HATS[what].name : what, 0.09, -1.42, y, 0.008, 0, 1), ...number(coins < 0 ? 'minus' : 'plus', (coins < 0 ? '' : '+') + coins, 0.09, 1.42, y, 0.008, 1)]; })];
+    for (const o of screen) o.rotateY(-Math.PI / 2).translate(3.38, 1.4, -1); // the black television of the design
     live.geometry.dispose(); live.geometry = merge([...screen, ...spots.flatMap((o, i) => {
       const face = says[i] === 'price' ? number('price', price(GOODS[i]), 0.13) : [write(says[i], ({ 'are-you-sure': 0.042, 'needs-mod-menu': 0.04 })[says[i]] || 0.08)];
       return [plain(new T.BoxGeometry(...o.size), says[i]), ...face.map(g => g.translate(0, 0, o.size.z / 2 + 0.003))].map(g => g.applyMatrix4(m.compose(o.p, o.q, ONE)));
